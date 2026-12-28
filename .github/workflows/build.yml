@@ -24,31 +24,72 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK Platform 35 & Build Tools
+      - name: Install Android SDK Platform 35 and Build Tools
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" \
             "build-tools;35.0.0" > /dev/null
 
-      - name: Build APK (Linux build.sh)
+      - name: Read version from manifest
+        id: ver
+        run: |
+          name=$(grep -oP 'android:versionName="\K[^"]+' AndroidManifest.xml)
+          code=$(grep -oP 'android:versionCode="\K[^"]+' AndroidManifest.xml)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Check tag matches manifest version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          [ "${GITHUB_REF_NAME}" = "v${{ steps.ver.outputs.name }}" ] || {
+            echo "Tag ${GITHUB_REF_NAME} does not match versionName ${{ steps.ver.outputs.name }}" >&2
+            exit 1
+          }
+
+      - name: Build unsigned APK (F-Droid style)
         run: |
           chmod +x ./build.sh
-          ./build.sh
           ./build.sh --unsigned
 
-      - name: Upload APK Artifacts
+      - name: Build signed APK
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          RELEASE_KEYSTORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASS }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_B64" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            KEYSTORE="$RUNNER_TEMP/release.jks" \
+            KS_PASS="pass:$RELEASE_KEYSTORE_PASS" \
+            KEY_PASS="pass:$RELEASE_KEYSTORE_PASS" \
+            KEY_ALIAS=tenaya \
+            ./build.sh
+            echo "SIGNING=release" >> "$GITHUB_ENV"
+          else
+            ./build.sh
+            echo "SIGNING=debug" >> "$GITHUB_ENV"
+          fi
+
+      - name: Verify signature and collect release files
+        run: |
+          BT="${ANDROID_HOME}/build-tools/35.0.0"
+          "$BT/apksigner" verify --verbose --print-certs out/tenaya-remote.apk
+          mkdir -p dist
+          V="${{ steps.ver.outputs.name }}"
+          cp out/tenaya-remote.apk "dist/Tenaya-Remote-${V}.apk"
+          cp out/tenaya-remote-unsigned.apk "dist/Tenaya-Remote-${V}-unsigned.apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ls -l dist
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: tenaya-remote-apk
-          path: |
-            out/tenaya-remote.apk
-            out/tenaya-remote-unsigned.apk
+          name: tenaya-remote-${{ steps.ver.outputs.name }}
+          path: dist/*
 
-      - name: Publish GitHub Release on Tag
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v') && env.SIGNING == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
-          files: |
-            out/tenaya-remote.apk
-            out/tenaya-remote-unsigned.apk
+          name: Tenaya Remote ${{ steps.ver.outputs.name }}
+          body_path: fastlane/metadata/android/en-US/changelogs/${{ steps.ver.outputs.code }}.txt
+          files: dist/*

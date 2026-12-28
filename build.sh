@@ -45,7 +45,7 @@ if [[ -z "$SDK_ROOT" || ! -d "$SDK_ROOT/build-tools" ]]; then
 fi
 
 # Pick latest installed build-tools containing aapt2
-BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | while read -r d; do
+BUILD_TOOLS="$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | grep -E '/[0-9.]+$' | sort -V | while read -r d; do
     [[ -x "$d/aapt2" ]] && echo "$d"
 done | tail -n 1)"
 if [[ -z "$BUILD_TOOLS" ]]; then
@@ -54,7 +54,7 @@ if [[ -z "$BUILD_TOOLS" ]]; then
 fi
 
 # Pick latest installed Android platform android.jar
-PLATFORM_DIR="$(find "$SDK_ROOT/platforms" -mindepth 1 -maxdepth 1 -type d -name 'android-*' | sort -V | while read -r d; do
+PLATFORM_DIR="$(find "$SDK_ROOT/platforms" -mindepth 1 -maxdepth 1 -type d -name 'android-*' | grep -E '/android-[0-9]+$' | sort -V | while read -r d; do
     [[ -f "$d/android.jar" ]] && echo "$d"
 done | tail -n 1)"
 if [[ -z "$PLATFORM_DIR" ]]; then
