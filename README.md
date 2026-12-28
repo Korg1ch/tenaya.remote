@@ -14,6 +14,7 @@ No account. No ads. No tracking. Just your phone and your TV.
 ![Dependencies](https://img.shields.io/badge/dependencies-0-A8DAB5?style=for-the-badge&labelColor=1D1B20)
 ![Telemetry](https://img.shields.io/badge/telemetry-none-A8DAB5?style=for-the-badge&labelColor=1D1B20)
 ![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-9FC9FF?style=for-the-badge&labelColor=1D1B20)
+
 [**Download**](https://github.com/Korg1ch/tenaya.remote/releases/latest) · [How it works](#how-to-start) · [FAQ](#faq) · [Русский](#по-русски)
 
 </div>
