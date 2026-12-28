@@ -145,7 +145,6 @@ apksigner verify --print-certs Tenaya-Remote-<version>.apk
 
 ---
 
-Part of the **Tenaya** TV suite (*Tenaya Remote*, *Tenaya Launcher*, *Tenaya Mount*).
 Released under **GNU GPL v3.0 or later** ([LICENSE](LICENSE)). Free and open source — no ads, no trackers, and no donation prompts inside the app.
 
 *Independent open-source project; not affiliated with Google LLC. Android and Android TV are trademarks of Google LLC.*

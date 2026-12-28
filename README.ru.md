@@ -145,7 +145,6 @@ apksigner verify --print-certs Tenaya-Remote-<version>.apk
 
 ---
 
-Часть экосистемы **Tenaya** (*Tenaya Remote*, *Tenaya Launcher*, *Tenaya Mount*).
 Лицензия **GNU GPL v3.0 или выше** ([LICENSE](LICENSE)). Бесплатно и с открытым кодом — внутри приложения нет рекламы, трекеров и даже кнопки доната.
 
 *Независимый open-source проект, не связанный с Google LLC. Android и Android TV — товарные знаки Google LLC.*
