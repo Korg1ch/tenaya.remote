@@ -2,20 +2,18 @@
 
 # Tenaya Remote
 
-**A fast, tiny, private remote control for your Android TV.**
+**A fast, private remote control for your Android TV.**
 No account. No ads. No tracking. Just your phone and your TV.
 
-[![Latest release](https://img.shields.io/github/v/release/Korg1ch/tenaya.remote?style=for-the-badge&color=6750A4&label=release)](https://github.com/Korg1ch/tenaya.remote/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Korg1ch/tenaya.remote/total?style=for-the-badge&color=2E7D32)](https://github.com/Korg1ch/tenaya.remote/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/Korg1ch/tenaya.remote/build.yml?style=for-the-badge&label=build)](https://github.com/Korg1ch/tenaya.remote/actions)
-[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Korg1ch/tenaya.remote?style=for-the-badge&label=release&labelColor=1D1B20&color=D0BCFF&cacheSeconds=600)](https://github.com/Korg1ch/tenaya.remote/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/Korg1ch/tenaya.remote/build.yml?style=for-the-badge&label=build&labelColor=1D1B20&cacheSeconds=600)](https://github.com/Korg1ch/tenaya.remote/actions)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-CCC2DC?style=for-the-badge&labelColor=1D1B20)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/Korg1ch/tenaya.remote?style=for-the-badge&labelColor=1D1B20&color=EFB8C8&cacheSeconds=600)](https://github.com/Korg1ch/tenaya.remote/stargazers)
 
-![Size](https://img.shields.io/badge/APK-~200%20KB-success?style=flat-square)
-![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
-![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square)
-![Telemetry](https://img.shields.io/badge/telemetry-none-brightgreen?style=flat-square)
-![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-informational?style=flat-square)
-
+![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=1D1B20)
+![Dependencies](https://img.shields.io/badge/dependencies-0-A8DAB5?style=for-the-badge&labelColor=1D1B20)
+![Telemetry](https://img.shields.io/badge/telemetry-none-A8DAB5?style=for-the-badge&labelColor=1D1B20)
+![Languages](https://img.shields.io/badge/EN%20%7C%20RU-languages-9FC9FF?style=for-the-badge&labelColor=1D1B20)
 [**Download**](https://github.com/Korg1ch/tenaya.remote/releases/latest) · [How it works](#how-to-start) · [FAQ](#faq) · [Русский](#по-русски)
 
 </div>
@@ -26,7 +24,7 @@ No account. No ads. No tracking. Just your phone and your TV.
 
 Tenaya Remote turns your phone into a full remote for any Android TV or Google TV box that supports the standard Google remote protocol. It is the same protocol the official Google TV app uses, so there is nothing to install on the TV and no Developer Options to switch on.
 
-The whole app is about 200 KB. For comparison, most remote apps weigh 30 to 100 MB because of ads, analytics and cloud services. This one has none of that.
+There are no ads, no analytics and no cloud services in it. It only talks to your TV over your local network.
 
 ## Why you might like it
 
@@ -103,17 +101,10 @@ Check that both devices are on the same network and that guest-network or "clien
 Open Settings and move the haptic strength slider (10 steps), or turn vibration off.
 </details>
 
-<details>
-<summary><b>Why is the app so small?</b></summary>
-
-It is written in plain Java against the raw Android SDK. No Gradle, no AndroidX, no Compose, no Protobuf library. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full reasoning.
-</details>
-
 ## Quick facts
 
 | | |
 |---|---|
-| **APK size** | about 200 KB |
 | **Android** | 5.0 and newer (API 21 to 36) |
 | **Architectures** | Universal. Pure Java, runs on arm64, armv7, x86 and x86_64 |
 | **Dependencies** | 0 |
@@ -129,7 +120,7 @@ Tenaya Remote works great alone, and is designed to match its siblings: **Tenaya
 
 ## По-русски
 
-**Tenaya Remote** это маленький (около 200 КБ) пульт для Android TV и Google TV прямо в телефоне. Без аккаунтов, рекламы и слежки. Устанавливать на телевизор ничего не нужно.
+**Tenaya Remote** это лёгкий пульт для Android TV и Google TV прямо в телефоне. Без аккаунтов, рекламы и слежки. Устанавливать на телевизор ничего не нужно.
 
 - Скачайте APK из [последнего релиза](https://github.com/Korg1ch/tenaya.remote/releases/latest).
 - Телефон и ТВ должны быть в одной Wi-Fi сети. Выберите ТВ в списке и введите код с экрана, один раз.
@@ -149,7 +140,7 @@ For the full engineering breakdown (what, why and how for every subsystem) see [
 
 ### Why it is built this way
 
-Modern TV remote apps routinely ship 30–100 MB of multi-framework UI toolkits, analytics SDKs, cloud accounts, and background services just to send keycodes over local Wi-Fi. **Tenaya Remote** takes the opposite engineering approach:
+Modern TV remote apps routinely ship multi-framework UI toolkits, analytics SDKs, cloud accounts, and background services just to send keycodes over local Wi-Fi. **Tenaya Remote** takes the opposite engineering approach:
 
 - **Zero framework bloat:** No Gradle, no Jetpack/AndroidX, no Compose, no Protobuf runtime jar. Everything — Protobuf wire framing, RSA-2048 X.509 certificate generation, procedural Canvas vector icons, Material 3 Expressive analytic springs, and 3-tier haptic synthesis — is written cleanly against the raw Android SDK.
 - **Smaller on disk *and* faster in RAM:** Built with `aapt2 optimize`, `javac -g:none`, **R8** (`--release` tree-shaking & repackaging), and true uncompressed ZIP `STORED` (`m=0`) `classes.dex` packing so Android ART memory-maps bytecode straight from `base.apk` without duplicating it into `base.vdex`.
