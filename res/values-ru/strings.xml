@@ -11,6 +11,8 @@
     <string name="kb_live_hint">Начните вводить текст на телефоне, чтобы он появился на ТВ</string>
     <string name="menu_select_device">Выбрать устройство</string>
     <string name="menu_disconnect">Отключиться</string>
+    <string name="menu_cancel_connect">Отменить подключение</string>
+    <string name="status_waking">Пробуждение…</string>
     <string name="menu_swipe_control">Управление свайпами</string>
     <string name="menu_dpad_control">Крестовина</string>
     <string name="menu_gamepad_control">Режим геймпада</string>
@@ -33,9 +35,9 @@
     <string name="dlg_devices_help">Убедитесь, что телефон и ТВ подключены к одной сети Wi-Fi. Удерживайте устройство, чтобы забыть его.</string>
     <string name="dlg_add_manual">Добавить ТВ по IP</string>
     <string name="dlg_add_ip_title">Добавить ТВ по IP</string>
-    <string name="dlg_name_hint">Название (например, ТВ в гостиной)</string>
-    <string name="dlg_ip_hint">IP (например, 192.168.1.100)</string>
-    <string name="dlg_mac_hint">MAC для Wake-on-LAN (опционально)</string>
+    <string name="dlg_name_hint">Имя (напр. Гостиная)</string>
+    <string name="dlg_ip_hint">IP (напр. 192.168.1.100)</string>
+    <string name="dlg_mac_hint">MAC для WoL (необязательно)</string>
     <string name="tile_subtitle">Пульт ТВ</string>
     <string name="shortcut_keyboard">Клавиатура</string>
     <string name="shortcut_voice">Голос</string>
@@ -68,7 +70,7 @@
     <string name="toast_connect_first">Сначала подключитесь к ТВ</string>
     <string name="voice_prompt">Говорите — текст уйдёт на %s</string>
     <string name="toast_sent">Отправлено: %s</string>
-    <string name="err_conn">Ошибка подключения (%1$s): %2$s</string>
+    <string name="err_conn">Не удалось подключиться к %1$s. Проверьте, что телефон и ТВ в одной сети Wi-Fi.</string>
     <string name="err_pin_len">PIN должен состоять из 6 HEX-символов</string>
     <string name="err_pin_mismatch">Неверный PIN-код</string>
     <string name="err_tv_rejected">ТВ отклонил PIN-код</string>

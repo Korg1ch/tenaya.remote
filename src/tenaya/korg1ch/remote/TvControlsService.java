@@ -49,16 +49,8 @@ public final class TvControlsService extends ControlsProviderService {
 
     @Override
     public Flow.Publisher<Control> createPublisherFor(List<String> controlIds) {
-        return subscriber -> {
-            List<Control> items = new ArrayList<>();
-            if (controlIds != null) {
-                for (String id : controlIds) {
-                    Control c = buildStatefulControl(id);
-                    if (c != null) items.add(c);
-                }
-            }
-            subscriber.onSubscribe(new SimpleSubscription(subscriber, items));
-        };
+        final List<String> ids = controlIds != null ? new ArrayList<>(controlIds) : new ArrayList<>();
+        return subscriber -> subscriber.onSubscribe(new LiveControlsSubscription(subscriber, ids));
     }
 
     @Override
@@ -136,11 +128,9 @@ public final class TvControlsService extends ControlsProviderService {
         return out;
     }
 
-    private Control buildStatefulControl(String controlId) {
+    private Control buildStatefulControl(String controlId, DiscoveryManager dm,
+                                         RemoteActionDispatcher disp, PendingIntent openPi) {
         if (controlId == null) return null;
-        PendingIntent openPi = makeOpenRemoteIntent();
-        DiscoveryManager dm = new DiscoveryManager(this, null);
-        RemoteActionDispatcher disp = RemoteActionDispatcher.get(this);
 
         if (controlId.startsWith(PREFIX_POWER)) {
             String devId = controlId.substring(PREFIX_POWER.length());
@@ -230,6 +220,54 @@ public final class TvControlsService extends ControlsProviderService {
         @Override
         public void cancel() {
             done = true;
+        }
+    }
+
+    private final class LiveControlsSubscription implements Flow.Subscription {
+        private final Flow.Subscriber<? super Control> subscriber;
+        private final List<String> controlIds;
+        private final RemoteActionDispatcher dispatcher;
+        private final DiscoveryManager dm;
+        private final PendingIntent openPi;
+        private boolean started = false;
+        private volatile boolean cancelled = false;
+
+        private final RemoteActionDispatcher.VolumeCallback stateListener =
+                (connected, awake, muted, volume, maxVolume) -> emitSnapshot();
+
+        LiveControlsSubscription(Flow.Subscriber<? super Control> subscriber, List<String> controlIds) {
+            this.subscriber = subscriber;
+            this.controlIds = controlIds;
+            this.dispatcher = RemoteActionDispatcher.get(TvControlsService.this);
+            this.dm = new DiscoveryManager(TvControlsService.this, null);
+            this.openPi = makeOpenRemoteIntent();
+        }
+
+        private void emitSnapshot() {
+            if (cancelled) return;
+            for (String id : controlIds) {
+                if (cancelled) return;
+                Control c = buildStatefulControl(id, dm, dispatcher, openPi);
+                if (c != null) {
+                    try { subscriber.onNext(c); } catch (Throwable ignored) {}
+                }
+            }
+        }
+
+        @Override
+        public void request(long n) {
+            if (cancelled || n <= 0) return;
+            if (!started) {
+                started = true;
+                dispatcher.addStateCallback(stateListener);
+            }
+            emitSnapshot();
+        }
+
+        @Override
+        public void cancel() {
+            cancelled = true;
+            dispatcher.removeStateCallback(stateListener);
         }
     }
 }

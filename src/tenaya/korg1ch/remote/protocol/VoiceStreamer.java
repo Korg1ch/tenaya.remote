@@ -24,6 +24,7 @@ public final class VoiceStreamer {
     private volatile boolean running = false;
     private volatile int activeSessionId = 0;
     private Thread captureThread;
+    private AudioRecord activeRec;
     private AtvRemoteClient activeClient;
     private Callback callback;
 
@@ -57,6 +58,7 @@ public final class VoiceStreamer {
 
         running = true;
         activeSessionId = sessionId;
+        activeRec = rec;
         activeClient = client;
         callback = cb;
 
@@ -76,6 +78,9 @@ public final class VoiceStreamer {
             } finally {
                 try { rec.stop(); } catch (Throwable ignored) {}
                 try { rec.release(); } catch (Throwable ignored) {}
+                synchronized (VoiceStreamer.this) {
+                    if (activeRec == rec) activeRec = null;
+                }
                 boolean wasRunning = running;
                 running = false;
                 if (wasRunning && client.isConnected()) {
@@ -92,10 +97,16 @@ public final class VoiceStreamer {
     }
 
     public synchronized void stop(boolean sendEndFrame) {
+        if (!sendEndFrame) callback = null;
         if (!running) return;
         running = false;
         int sid = activeSessionId;
         AtvRemoteClient c = activeClient;
+        AudioRecord r = activeRec;
+        activeRec = null;
+        if (r != null) {
+            try { r.stop(); } catch (Throwable ignored) {}
+        }
         if (sendEndFrame && c != null && c.isConnected()) {
             c.sendVoiceEnd(sid);
         }

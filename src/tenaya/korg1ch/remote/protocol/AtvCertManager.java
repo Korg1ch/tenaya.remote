@@ -188,6 +188,7 @@ public final class AtvCertManager {
             SharedPreferences.Editor ed = pinPrefs.edit();
             if (deviceId != null && !deviceId.isEmpty()) ed.putString(deviceId, fp);
             if (host != null && !host.isEmpty()) ed.putString(host, fp);
+            if (fp.length() >= 16) ed.putString("cert:" + fp.substring(0, 16), fp);
             ed.apply();
             return fp;
         } catch (Throwable ignored) {
@@ -278,10 +279,10 @@ public final class AtvCertManager {
                 derTag(0x0C, "tenaya-remote".getBytes(StandardCharsets.UTF_8))
         ));
         byte[] name = derSeq(derTag(0x31, cnAttr));
-        // Validity: 2024-01-01 to 2045-01-01 UTC
+        // Validity: 2020-01-01 to 2049-12-31 UTC
         byte[] validity = derSeq(concat(
-                derTag(0x17, "240101000000Z".getBytes(StandardCharsets.US_ASCII)),
-                derTag(0x17, "450101000000Z".getBytes(StandardCharsets.US_ASCII))
+                derTag(0x17, "200101000000Z".getBytes(StandardCharsets.US_ASCII)),
+                derTag(0x17, "491231235959Z".getBytes(StandardCharsets.US_ASCII))
         ));
         byte[] serialBytes = new byte[8];
         new SecureRandom().nextBytes(serialBytes);
@@ -360,5 +361,11 @@ public final class AtvCertManager {
             }
             tmp.delete();
         }
+        try {
+            target.setReadable(false, false);
+            target.setReadable(true, true);
+            target.setWritable(false, false);
+            target.setWritable(true, true);
+        } catch (Throwable ignored) {}
     }
 }

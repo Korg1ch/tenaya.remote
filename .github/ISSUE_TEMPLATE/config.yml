@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Architecture & Protocol Docs
+    url: https://github.com/Korg1ch/tenaya.remote/blob/main/ARCHITECTURE.md
+    about: Read how Tenaya Remote works under the hood before proposing protocol changes.

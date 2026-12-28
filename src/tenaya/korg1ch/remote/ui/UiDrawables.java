@@ -225,17 +225,24 @@ public final class UiDrawables {
         va.start();
     }
 
-    /** Material 3 Emphasized slide-up + fade entrance for bottom sheets. */
-    public static void animateSheetEnter(View sheetView) {
-        float shift = 36f * sheetView.getResources().getDisplayMetrics().density;
-        sheetView.setTranslationY(shift);
-        sheetView.setAlpha(0f);
-        sheetView.animate()
-                .translationY(0f)
-                .alpha(1f)
-                .setDuration(260L)
-                .setInterpolator(EMPHASIZED_DECEL)
-                .start();
+    /** Material 3 Emphasized full slide-up from below the bottom edge for bottom sheets. */
+    public static void animateSheetEnter(final View sheetView) {
+        sheetView.setAlpha(1f);
+        sheetView.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                sheetView.getViewTreeObserver().removeOnPreDrawListener(this);
+                float h = sheetView.getHeight();
+                if (h <= 0f) h = 360f * sheetView.getResources().getDisplayMetrics().density;
+                sheetView.setTranslationY(h);
+                sheetView.animate()
+                        .translationY(0f)
+                        .setDuration(320L)
+                        .setInterpolator(EMPHASIZED_DECEL)
+                        .start();
+                return true;
+            }
+        });
     }
 
     /** Material 3 Expressive spring-scale entrance for modal dialogs. */
@@ -312,10 +319,16 @@ public final class UiDrawables {
      */
     public static View wrapSwipeDismissSheet(Context ctx, final Dialog dialog, final View content,
                                              final ScrollView innerScroll, final Runnable onDismissHaptic) {
+        return wrapSwipeDismissSheet(ctx, dialog, content, innerScroll, onDismissHaptic, null);
+    }
+
+    public static View wrapSwipeDismissSheet(Context ctx, final Dialog dialog, final View content,
+                                             final ScrollView innerScroll, final Runnable onDismissHaptic,
+                                             final Runnable onSnapBackHaptic) {
         final float density = ctx.getResources().getDisplayMetrics().density;
         final float touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
-        final float dismissDist = 88f * density;
         final float dismissVel = 900f * density;
+        final float snapBackUpVel = -240f * density;
 
         FrameLayout wrapper = new FrameLayout(ctx) {
             private float startY;
@@ -361,10 +374,30 @@ public final class UiDrawables {
             @Override
             public boolean onTouchEvent(MotionEvent ev) {
                 int act = ev.getActionMasked();
+                if (act == MotionEvent.ACTION_DOWN) {
+                    startX = ev.getRawX();
+                    startY = ev.getRawY();
+                    dragY = 0f;
+                    dragging = false;
+                    if (vt != null) vt.recycle();
+                    vt = VelocityTracker.obtain();
+                    vt.addMovement(ev);
+                    return true;
+                }
                 if (vt == null) vt = VelocityTracker.obtain();
                 vt.addMovement(ev);
 
                 if (act == MotionEvent.ACTION_MOVE) {
+                    if (!dragging) {
+                        float dx = Math.abs(ev.getRawX() - startX);
+                        float dy = ev.getRawY() - startY;
+                        if (dy > touchSlop && dy > dx * 1.15f && canPullDown()) {
+                            dragging = true;
+                            startY = ev.getRawY();
+                        } else {
+                            return true;
+                        }
+                    }
                     float dy = ev.getRawY() - startY;
                     dragY = dy >= 0f ? dy : dy * 0.14f; // subtle rubber-band upward
                     setTranslationY(dragY);
@@ -376,9 +409,17 @@ public final class UiDrawables {
                     float vy = vt.getYVelocity();
                     vt.recycle();
                     vt = null;
+                    boolean wasDragging = dragging;
                     dragging = false;
 
-                    if (act == MotionEvent.ACTION_UP && (dragY > dismissDist || (vy > dismissVel && dragY > 18f * density))) {
+                    // Adaptive dismiss threshold (~30% of sheet height, clamped 96..180dp).
+                    // An explicit upward flick (vy < -240 dp/s) ALWAYS cancels dismiss and snaps back!
+                    float threshold = Math.max(96f * density, Math.min(180f * density, getHeight() * 0.30f));
+                    boolean flickingUp = vy < snapBackUpVel;
+                    boolean shouldDismiss = wasDragging && act == MotionEvent.ACTION_UP && !flickingUp
+                            && (dragY > threshold || (vy > dismissVel && dragY > 24f * density));
+
+                    if (shouldDismiss) {
                         if (onDismissHaptic != null) onDismissHaptic.run();
                         float offY = Math.max(getHeight(), 320f * density);
                         animate()
@@ -394,7 +435,8 @@ public final class UiDrawables {
                                     }
                                 })
                                 .start();
-                    } else {
+                    } else if (wasDragging || dragY != 0f) {
+                        if (onSnapBackHaptic != null && dragY > 28f * density) onSnapBackHaptic.run();
                         animate()
                                 .translationY(0f)
                                 .setDuration(250L)
@@ -406,6 +448,15 @@ public final class UiDrawables {
                     return true;
                 }
                 return super.onTouchEvent(ev);
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                super.onDetachedFromWindow();
+                if (vt != null) {
+                    vt.recycle();
+                    vt = null;
+                }
             }
 
             private void updateDim(float ty) {

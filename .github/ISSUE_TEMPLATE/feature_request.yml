@@ -1,0 +1,22 @@
+name: Feature Request
+description: Suggest a focused improvement that fits the zero-bloat philosophy
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do that is missing or awkward today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should it work? Keep in mind Tenaya Remote has zero external dependencies and stays strictly on Android TV Remote v2 over Wi-Fi (no Bluetooth HID, IR blaster, or ADB-over-Wi-Fi).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)

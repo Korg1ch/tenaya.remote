@@ -27,6 +27,7 @@ public final class TvMediaNotification {
     private final Context appCtx;
     private final NotificationManager nm;
     private MediaSession session;
+    private volatile String currentDeviceId;
     private boolean active = false;
 
     public TvMediaNotification(Context ctx) {
@@ -50,6 +51,7 @@ public final class TvMediaNotification {
     @SuppressWarnings("deprecation")
     public void show(final String deviceId, String tvName, boolean muted) {
         if (nm == null) return;
+        this.currentDeviceId = deviceId;
         try {
             if (session == null) {
                 session = new MediaSession(appCtx, "TenayaRemoteSession");
@@ -57,16 +59,16 @@ public final class TvMediaNotification {
                         | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
                 session.setCallback(new MediaSession.Callback() {
                     @Override public void onPlay() {
-                        RemoteActionDispatcher.get(appCtx).executeCommand(deviceId, "play_pause", null, -1);
+                        RemoteActionDispatcher.get(appCtx).executeCommand(currentDeviceId, "play_pause", null, -1);
                     }
                     @Override public void onPause() {
-                        RemoteActionDispatcher.get(appCtx).executeCommand(deviceId, "play_pause", null, -1);
+                        RemoteActionDispatcher.get(appCtx).executeCommand(currentDeviceId, "play_pause", null, -1);
                     }
                     @Override public void onSkipToNext() {
-                        RemoteActionDispatcher.get(appCtx).executeCommand(deviceId, "next", null, -1);
+                        RemoteActionDispatcher.get(appCtx).executeCommand(currentDeviceId, "next", null, -1);
                     }
                     @Override public void onSkipToPrevious() {
-                        RemoteActionDispatcher.get(appCtx).executeCommand(deviceId, "prev", null, -1);
+                        RemoteActionDispatcher.get(appCtx).executeCommand(currentDeviceId, "prev", null, -1);
                     }
                 });
             }

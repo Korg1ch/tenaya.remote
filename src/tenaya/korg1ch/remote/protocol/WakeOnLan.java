@@ -98,6 +98,14 @@ public final class WakeOnLan {
         if (ip == null) return null;
         String[] p = ip.trim().split("\\.");
         if (p.length != 4) return null;
+        for (String part : p) {
+            try {
+                int v = Integer.parseInt(part);
+                if (v < 0 || v > 255) return null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
         return p[0] + "." + p[1] + "." + p[2] + ".255";
     }
 

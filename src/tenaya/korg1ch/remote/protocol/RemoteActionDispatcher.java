@@ -9,6 +9,7 @@ import android.view.KeyEvent;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Lightweight, auto-idling headless command dispatcher shared by Android Device Controls,
@@ -37,17 +38,22 @@ public final class RemoteActionDispatcher {
     private int tvVolume = 8;
     private int tvMaxVolume = 15;
     private Runnable pendingAction;
-    private VolumeCallback stateCallback;
+    private Runnable pendingDone;
+    private final CopyOnWriteArrayList<VolumeCallback> stateCallbacks = new CopyOnWriteArrayList<>();
 
     private final Runnable idleCloseTask = new Runnable() {
         @Override
         public void run() {
+            Runnable done;
             synchronized (lock) {
                 pendingAction = null;
+                done = pendingDone;
+                pendingDone = null;
                 if (client != null) {
                     client.disconnect();
                 }
             }
+            if (done != null) done.run();
         }
     };
 
@@ -66,9 +72,19 @@ public final class RemoteActionDispatcher {
         return instance;
     }
 
-    public void setStateCallback(VolumeCallback cb) {
-        synchronized (lock) {
-            this.stateCallback = cb;
+    public void addStateCallback(VolumeCallback cb) {
+        if (cb != null) stateCallbacks.addIfAbsent(cb);
+    }
+
+    public void removeStateCallback(VolumeCallback cb) {
+        if (cb != null) stateCallbacks.remove(cb);
+    }
+
+    private void notifyStateCallbacks(boolean connected) {
+        for (VolumeCallback cb : stateCallbacks) {
+            try {
+                cb.onState(connected, tvAwake, tvMuted, tvVolume, tvMaxVolume);
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -83,14 +99,26 @@ public final class RemoteActionDispatcher {
         if (muted != null) tvMuted = muted;
         if (maxVolume != null && maxVolume > 0) tvMaxVolume = maxVolume;
         if (volume != null && volume >= 0) tvVolume = Math.min(getLastMaxVolume(), volume);
+        notifyStateCallbacks(true);
     }
 
     /** Resolves a named automation command (play_pause, mute, vol_up, wake, link, text, etc.). */
     public void executeCommand(String deviceIdOrHost, String cmd, String textOrUrl, int rawKeyCode) {
-        if (cmd == null) return;
+        executeCommand(deviceIdOrHost, cmd, textOrUrl, rawKeyCode, null);
+    }
+
+    /** Same as executeCommand, invoking onComplete once the command is dispatched or fails. */
+    public void executeCommand(String deviceIdOrHost, String cmd, String textOrUrl, int rawKeyCode, Runnable onComplete) {
+        if (cmd == null) {
+            if (onComplete != null) onComplete.run();
+            return;
+        }
         final String clean = cmd.trim().toLowerCase(Locale.US);
         DiscoveryManager.Device target = resolveTarget(deviceIdOrHost);
-        if (target == null) return;
+        if (target == null) {
+            if (onComplete != null) onComplete.run();
+            return;
+        }
 
         // Wake-on-LAN shortcut for wake/power commands
         if (clean.equals("wake") || clean.equals("wol")) {
@@ -100,8 +128,12 @@ public final class RemoteActionDispatcher {
             }
             sendWhenReady(target, c -> {
                 c.sendKey(KeyEvent.KEYCODE_WAKEUP, AtvRemoteClient.DIR_SHORT);
-                main.postDelayed(() -> c.sendKey(KeyEvent.KEYCODE_POWER, AtvRemoteClient.DIR_SHORT), 120L);
-            });
+                main.postDelayed(() -> {
+                    if (!tvAwake && c.isConnected()) {
+                        c.sendKey(KeyEvent.KEYCODE_POWER, AtvRemoteClient.DIR_SHORT);
+                    }
+                }, 500L);
+            }, onComplete);
             return;
         }
 
@@ -110,29 +142,31 @@ public final class RemoteActionDispatcher {
                 ConnectivityManager cm = (ConnectivityManager) appCtx.getSystemService(Context.CONNECTIVITY_SERVICE);
                 WakeOnLan.sendAsync(cm, target.mac, target.host);
             }
-            sendWhenReady(target, c -> c.sendKey(KeyEvent.KEYCODE_POWER, AtvRemoteClient.DIR_SHORT));
+            sendWhenReady(target, c -> c.sendKey(KeyEvent.KEYCODE_POWER, AtvRemoteClient.DIR_SHORT), onComplete);
             return;
         }
 
         if (clean.equals("text") && textOrUrl != null && !textOrUrl.isEmpty()) {
-            sendWhenReady(target, c -> c.sendText(textOrUrl));
+            sendWhenReady(target, c -> c.sendText(textOrUrl), onComplete);
             return;
         }
 
         if ((clean.equals("link") || clean.equals("open") || clean.equals("url"))
                 && textOrUrl != null && !textOrUrl.isEmpty()) {
-            sendWhenReady(target, c -> c.sendAppLink(textOrUrl));
+            sendWhenReady(target, c -> c.sendAppLink(textOrUrl), onComplete);
             return;
         }
 
         if (clean.equals("key") && rawKeyCode > 0) {
-            sendWhenReady(target, c -> c.sendKey(rawKeyCode, AtvRemoteClient.DIR_SHORT));
+            sendWhenReady(target, c -> c.sendKey(rawKeyCode, AtvRemoteClient.DIR_SHORT), onComplete);
             return;
         }
 
         final int keyCode = mapCommandToKeyCode(clean);
         if (keyCode > 0) {
-            sendWhenReady(target, c -> c.sendKey(keyCode, AtvRemoteClient.DIR_SHORT));
+            sendWhenReady(target, c -> c.sendKey(keyCode, AtvRemoteClient.DIR_SHORT), onComplete);
+        } else if (onComplete != null) {
+            onComplete.run();
         }
     }
 
@@ -154,7 +188,8 @@ public final class RemoteActionDispatcher {
                     if (c.isConnected()) c.sendKey(key, AtvRemoteClient.DIR_SHORT);
                 }, idx * 45L);
             }
-        });
+        }, null);
+        notifyStateCallbacks(true);
     }
 
     public static int mapCommandToKeyCode(String cmd) {
@@ -213,15 +248,21 @@ public final class RemoteActionDispatcher {
         void run(AtvRemoteClient c);
     }
 
-    private void sendWhenReady(final DiscoveryManager.Device target, final ClientAction action) {
+    private void sendWhenReady(final DiscoveryManager.Device target, final ClientAction action, final Runnable onComplete) {
         main.removeCallbacks(idleCloseTask);
+        Runnable prevDone = null;
         synchronized (lock) {
-            if (!ensureClientLocked()) return;
+            if (!ensureClientLocked()) {
+                if (onComplete != null) onComplete.run();
+                return;
+            }
             if (client.isConnected() && target.id.equals(connectedDeviceId)) {
                 action.run(client);
                 main.postDelayed(idleCloseTask, IDLE_CLOSE_MS);
+                if (onComplete != null) main.postDelayed(onComplete, 120L);
                 return;
             }
+            prevDone = pendingDone;
             connectedDeviceId = target.id;
             connectedHost = target.host;
             pendingAction = () -> {
@@ -229,9 +270,11 @@ public final class RemoteActionDispatcher {
                     action.run(client);
                 }
             };
+            pendingDone = onComplete;
             client.connect(target.id, target.name, target.host, target.port);
             main.postDelayed(idleCloseTask, IDLE_CLOSE_MS + 4000L);
         }
+        if (prevDone != null) prevDone.run();
     }
 
     private boolean ensureClientLocked() {
@@ -245,33 +288,48 @@ public final class RemoteActionDispatcher {
                 public void onState(AtvRemoteClient.State state, String host, String label) {
                     if (state == AtvRemoteClient.State.CONNECTED) {
                         Runnable toRun;
-                        VolumeCallback cb;
+                        Runnable done;
                         synchronized (lock) {
                             toRun = pendingAction;
                             pendingAction = null;
-                            cb = stateCallback;
+                            done = pendingDone;
+                            pendingDone = null;
                         }
                         if (toRun != null) toRun.run();
-                        if (cb != null) cb.onState(true, tvAwake, tvMuted, tvVolume, tvMaxVolume);
+                        if (done != null) main.postDelayed(done, 120L);
+                        notifyStateCallbacks(true);
                         main.removeCallbacks(idleCloseTask);
                         main.postDelayed(idleCloseTask, IDLE_CLOSE_MS);
                     } else if (state == AtvRemoteClient.State.PAIRING) {
                         // Headless dispatcher cannot show PIN dialog; abort cleanly
+                        Runnable done;
+                        synchronized (lock) {
+                            pendingAction = null;
+                            done = pendingDone;
+                            pendingDone = null;
+                        }
                         client.disconnect();
+                        if (done != null) done.run();
                     }
                 }
 
                 @Override public void onPinRequired(String name, String host) {}
                 @Override public void onPaired(String id, String name, String host, String fp) {}
-                @Override public void onError(int errorCode, String host, String detail) {}
+                @Override
+                public void onError(int errorCode, String host, String detail) {
+                    Runnable done;
+                    synchronized (lock) {
+                        pendingAction = null;
+                        done = pendingDone;
+                        pendingDone = null;
+                    }
+                    if (done != null) done.run();
+                }
                 @Override public void onImeUpdate(String t, int s, int e, String l, boolean sh, boolean fc) {}
 
                 @Override
                 public void onTvState(Boolean awake, Boolean muted, Integer volume, Integer maxVolume) {
                     syncLiveState(awake, muted, volume, maxVolume);
-                    VolumeCallback cb;
-                    synchronized (lock) { cb = stateCallback; }
-                    if (cb != null) cb.onState(true, tvAwake, tvMuted, tvVolume, tvMaxVolume);
                 }
 
                 @Override

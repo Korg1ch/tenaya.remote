@@ -405,6 +405,7 @@ public final class TouchpadView extends View {
 
         switch (action) {
             case MotionEvent.ACTION_DOWN: {
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 removeCallbacks(flingTask);
                 stopFling();
                 removeCallbacks(longPressHintTask);
@@ -581,7 +582,7 @@ public final class TouchpadView extends View {
                     emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_END_LONG);
                 } else if (isUp && !dragged && !twoFingerGesture && !twoFingerConsumed) {
                     haptic.okForceClick();
-                    triggerPulse(getWidth() * 0.5f, getHeight() * 0.5f);
+                    triggerPulse(touchX, touchY);
                     emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_SHORT);
                 } else if (isUp && dragged && !twoFingerGesture && velocityTracker != null && TAIL_TICKS[scrollTail] > 0) {
                     velocityTracker.computeCurrentVelocity(1000, dp(1800f));
@@ -629,6 +630,7 @@ public final class TouchpadView extends View {
         int action = ev.getActionMasked();
         switch (action) {
             case MotionEvent.ACTION_DOWN: {
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 removeCallbacks(longPressHintTask);
                 removeCallbacks(longPressTask);
                 removeCallbacks(dpadRepeatTask);
@@ -636,25 +638,30 @@ public final class TouchpadView extends View {
                     stickSpringAnim.cancel();
                     stickSpringAnim = null;
                 }
+                activePointerId = ev.getPointerId(0);
                 touching = true;
                 dragged = false;
                 longPressActive = false;
                 stickDiagPhase = false;
-                downX = ev.getX();
-                downY = ev.getY();
-                updateStickFromTouch(ev.getX(), ev.getY(), true);
+                downX = ev.getX(0);
+                downY = ev.getY(0);
+                updateStickFromTouch(downX, downY, true);
                 invalidate();
                 return true;
             }
 
             case MotionEvent.ACTION_MOVE: {
                 if (longPressActive) return true;
-                if (!dragged && Math.hypot(ev.getX() - downX, ev.getY() - downY) > dp(12f)) {
+                int idx = ev.findPointerIndex(activePointerId);
+                if (idx < 0) return true;
+                float mx = ev.getX(idx);
+                float my = ev.getY(idx);
+                if (!dragged && Math.hypot(mx - downX, my - downY) > dp(12f)) {
                     dragged = true;
                     removeCallbacks(longPressHintTask);
                     removeCallbacks(longPressTask);
                 }
-                updateStickFromTouch(ev.getX(), ev.getY(), false);
+                updateStickFromTouch(mx, my, false);
                 invalidate();
                 return true;
             }
@@ -676,6 +683,7 @@ public final class TouchpadView extends View {
                     emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_SHORT);
                 }
                 touching = false;
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
                 pressedDpadKey = 0;
                 stickMag = 0f;
                 springStickBack();

@@ -156,7 +156,7 @@ public final class DiscoveryManager {
         String cleanName = (name == null || name.trim().isEmpty()) ? cleanHost : name.trim();
         int cleanPort = port > 0 ? port : DEFAULT_PORT;
         String cleanMac = WakeOnLan.normalizeMac(mac);
-        String key = cleanMac != null ? ("bt:" + cleanMac) : ("ip:" + cleanHost);
+        String key = cleanMac != null ? ("mac:" + cleanMac) : ("ip:" + cleanHost);
 
         Device dev;
         synchronized (lock) {
@@ -201,6 +201,18 @@ public final class DiscoveryManager {
             }
         }
         notifyListener();
+    }
+
+    public void markOffline(String deviceId, String host) {
+        boolean changed = false;
+        synchronized (lock) {
+            Device d = findInternalLocked(deviceId, host);
+            if (d != null && d.discovered) {
+                d.discovered = false;
+                changed = true;
+            }
+        }
+        if (changed) notifyListener();
     }
 
     public void removeDevice(String deviceId, String host) {
@@ -371,7 +383,8 @@ public final class DiscoveryManager {
                     String host = pickBestHostAddress(resolved);
                     int port = resolved.getPort() > 0 ? resolved.getPort() : DEFAULT_PORT;
                     String svcName = resolved.getServiceName();
-                    String btMac = extractMacAttr(resolved);
+                    String btId = extractBtAttr(resolved);
+                    String wolMac = extractWolMacAttr(resolved);
                     boolean updated = false;
 
                     synchronized (lock) {
@@ -379,7 +392,8 @@ public final class DiscoveryManager {
                             String cleanHost = host.trim();
                             String displayName = (svcName != null && !svcName.trim().isEmpty())
                                     ? svcName.trim() : cleanHost;
-                            String stableKey = btMac != null ? ("bt:" + btMac) : ("ip:" + cleanHost);
+                            String stableKey = btId != null ? ("bt:" + btId)
+                                    : (wolMac != null ? ("mac:" + wolMac) : ("ip:" + cleanHost));
 
                             // 1. Prefer exact hardware ID match (handles DHCP IP changes seamlessly!)
                             Device existing = devices.get(stableKey);
@@ -387,19 +401,21 @@ public final class DiscoveryManager {
                             // 2. Migrate a previously saved IP-only entry at the same address
                             if (existing == null) {
                                 Device byHost = findInternalLocked(null, cleanHost);
-                                if (byHost != null && byHost.id.startsWith("ip:") && btMac != null) {
+                                if (byHost != null && byHost.id.startsWith("ip:") && (btId != null || wolMac != null)) {
                                     devices.remove(byHost.id);
                                     byHost.id = stableKey;
-                                    byHost.mac = btMac;
+                                    if (wolMac != null && (byHost.mac == null || byHost.mac.isEmpty())) {
+                                        byHost.mac = wolMac;
+                                    }
                                     devices.put(byHost.id, byHost);
                                     existing = byHost;
-                                } else if (byHost != null && btMac == null) {
+                                } else if (byHost != null) {
                                     existing = byHost;
                                 }
                             }
 
                             if (existing == null) {
-                                existing = new Device(stableKey, displayName, cleanHost, port, false, btMac);
+                                existing = new Device(stableKey, displayName, cleanHost, port, false, wolMac);
                                 devices.put(existing.id, existing);
                             } else {
                                 existing.host = cleanHost;
@@ -407,8 +423,8 @@ public final class DiscoveryManager {
                                 if (existing.name == null || existing.name.equals(cleanHost)) {
                                     existing.name = displayName;
                                 }
-                                if (btMac != null && (existing.mac == null || existing.mac.isEmpty())) {
-                                    existing.mac = btMac;
+                                if (wolMac != null && (existing.mac == null || existing.mac.isEmpty())) {
+                                    existing.mac = wolMac;
                                 }
                             }
                             existing.discovered = true;
@@ -456,11 +472,25 @@ public final class DiscoveryManager {
         return null;
     }
 
-    private static String extractMacAttr(NsdServiceInfo info) {
+    /** Extracts Bluetooth MAC from mDNS TXT (used strictly for stable device identity, NOT WoL). */
+    private static String extractBtAttr(NsdServiceInfo info) {
         try {
             Map<String, byte[]> attrs = info.getAttributes();
             if (attrs == null) return null;
-            for (String key : new String[]{"bt", "mac", "eth"}) {
+            byte[] val = attrs.get("bt");
+            if (val != null && val.length > 0) {
+                return WakeOnLan.normalizeMac(new String(val, StandardCharsets.UTF_8));
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** Extracts LAN/Wi-Fi MAC from mDNS TXT when explicitly advertised (never uses Bluetooth bt=). */
+    private static String extractWolMacAttr(NsdServiceInfo info) {
+        try {
+            Map<String, byte[]> attrs = info.getAttributes();
+            if (attrs == null) return null;
+            for (String key : new String[]{"mac", "eth"}) {
                 byte[] val = attrs.get(key);
                 if (val != null && val.length > 0) {
                     String mac = WakeOnLan.normalizeMac(new String(val, StandardCharsets.UTF_8));
@@ -506,13 +536,20 @@ public final class DiscoveryManager {
                     if (name.isEmpty()) name = host;
                     int port = o.optInt("port", DEFAULT_PORT);
                     boolean paired = o.optBoolean("paired", false);
-                    String mac = o.optString("mac", null);
                     String id = o.optString("id", "").trim();
-                    if (id.isEmpty()) {
-                        String normMac = WakeOnLan.normalizeMac(mac);
-                        id = normMac != null ? ("bt:" + normMac) : ("ip:" + host);
+                    // Separate real WoL MAC from legacy records where mDNS bt= was stored in "mac"
+                    String wolMac = o.has("wol_mac") ? o.optString("wol_mac", null) : null;
+                    if (wolMac == null && o.has("mac")) {
+                        String legacyMac = WakeOnLan.normalizeMac(o.optString("mac", null));
+                        if (legacyMac != null && !id.equals("bt:" + legacyMac)) {
+                            wolMac = legacyMac;
+                        }
                     }
-                    devices.put(id, new Device(id, name, host, port, paired, mac));
+                    if (id.isEmpty()) {
+                        String normMac = WakeOnLan.normalizeMac(wolMac);
+                        id = normMac != null ? ("mac:" + normMac) : ("ip:" + host);
+                    }
+                    devices.put(id, new Device(id, name, host, port, paired, wolMac));
                 }
             } catch (Throwable ignored) {}
         }
@@ -529,7 +566,7 @@ public final class DiscoveryManager {
                 o.put("host", d.host);
                 o.put("port", d.port);
                 o.put("paired", d.paired);
-                if (d.mac != null) o.put("mac", d.mac);
+                if (d.mac != null) o.put("wol_mac", d.mac);
                 arr.put(o);
             }
             prefs.edit().putString(KEY_DEVICES, arr.toString()).apply();

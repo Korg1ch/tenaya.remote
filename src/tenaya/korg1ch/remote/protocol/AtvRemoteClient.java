@@ -253,9 +253,10 @@ public final class AtvRemoteClient {
                 }
                 if (msg.has(40)) {
                     ProtoCodec.Msg st = msg.getMsg(40);
-                    Integer started = st != null ? st.getInt(1) : null;
-                    if (started != null) {
-                        emitTvState(gen, started != 0, null, null, null);
+                    if (st != null) {
+                        Integer started = st.getInt(1);
+                        // In Protobuf3, bool false (0) is omitted on the wire -> absent field 1 means standby
+                        emitTvState(gen, started != null && started != 0, null, null, null);
                     }
                 }
                 if (msg.has(50)) {

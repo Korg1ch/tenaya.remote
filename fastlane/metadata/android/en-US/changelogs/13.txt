@@ -1,0 +1,6 @@
+- Fixed TV standby detection (Protobuf3 RemoteStart) so the Power icon accurately reflects sleep state.
+- Separated Bluetooth ID (mDNS bt=) from Wake-on-LAN MAC so magic packets only target real LAN/Wi-Fi MACs.
+- Improved WoL UX: 30s wake grace window, single non-stacking toast, clearer Wi-Fi error message, and "Cancel connection" menu item.
+- Fixed bottom-sheet gestures: full slide-up entrance, swipe-down from anywhere on Device Picker, upward flick snap-back, and live TV list updates while open.
+- Improved reliability & accessibility: goAsync() for background commands, debounced network/VPN watcher, TalkBack click support on all controls, live Device Controls updates, and fixed MediaSession multi-TV switching.
+- Hardened haptics (off-UI HandlerThread with coalescing, adaptive primitive durations, clean partial-LRA fallbacks) while preserving the exact tactile feel.

@@ -32,17 +32,19 @@ public final class RemoteWidgetProvider extends AppWidgetProvider {
             int appWidgetId = intent.getIntExtra(
                     AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
             if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                cycleDevice(context, appWidgetId);
+                DiscoveryManager dm = new DiscoveryManager(context, null);
+                cycleDevice(context, dm, appWidgetId);
                 AppWidgetManager mgr = AppWidgetManager.getInstance(context);
-                updateSingleWidget(context, mgr, appWidgetId);
+                updateSingleWidget(context, dm, mgr, appWidgetId);
             }
         }
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        DiscoveryManager dm = new DiscoveryManager(context, null);
         for (int appWidgetId : appWidgetIds) {
-            updateSingleWidget(context, appWidgetManager, appWidgetId);
+            updateSingleWidget(context, dm, appWidgetManager, appWidgetId);
         }
     }
 
@@ -55,8 +57,7 @@ public final class RemoteWidgetProvider extends AppWidgetProvider {
         ed.apply();
     }
 
-    private static void cycleDevice(Context ctx, int appWidgetId) {
-        DiscoveryManager dm = new DiscoveryManager(ctx, null);
+    private static void cycleDevice(Context ctx, DiscoveryManager dm, int appWidgetId) {
         List<DiscoveryManager.Device> list = dm.getDevices();
         if (list.isEmpty()) return;
 
@@ -74,8 +75,7 @@ public final class RemoteWidgetProvider extends AppWidgetProvider {
         prefs.edit().putString(KEY_DEV_PREFIX + appWidgetId, list.get(nextIdx).id).apply();
     }
 
-    private static void updateSingleWidget(Context context, AppWidgetManager mgr, int appWidgetId) {
-        DiscoveryManager dm = new DiscoveryManager(context, null);
+    private static void updateSingleWidget(Context context, DiscoveryManager dm, AppWidgetManager mgr, int appWidgetId) {
         SharedPreferences prefs = context.getSharedPreferences(PREF_WIDGET, Context.MODE_PRIVATE);
         String savedId = prefs.getString(KEY_DEV_PREFIX + appWidgetId, null);
 

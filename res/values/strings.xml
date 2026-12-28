@@ -11,6 +11,8 @@
     <string name="kb_live_hint">Start typing on your phone to see it on TV</string>
     <string name="menu_select_device">Select device</string>
     <string name="menu_disconnect">Disconnect</string>
+    <string name="menu_cancel_connect">Cancel connection</string>
+    <string name="status_waking">Waking up…</string>
     <string name="menu_swipe_control">Swipe control</string>
     <string name="menu_dpad_control">D-pad control</string>
     <string name="menu_gamepad_control">Gamepad mode</string>
@@ -33,9 +35,9 @@
     <string name="dlg_devices_help">Make sure your phone and TV are connected to the same Wi-Fi network. Long-press a device to forget it.</string>
     <string name="dlg_add_manual">Add TV by IP</string>
     <string name="dlg_add_ip_title">Add TV by IP</string>
-    <string name="dlg_name_hint">Name (e.g. Living Room TV)</string>
+    <string name="dlg_name_hint">Name (e.g. Living Room)</string>
     <string name="dlg_ip_hint">IP (e.g. 192.168.1.100)</string>
-    <string name="dlg_mac_hint">MAC for Wake-on-LAN (optional)</string>
+    <string name="dlg_mac_hint">WoL MAC (optional)</string>
     <string name="tile_subtitle">TV Remote</string>
     <string name="shortcut_keyboard">Keyboard</string>
     <string name="shortcut_voice">Voice</string>
@@ -68,7 +70,7 @@
     <string name="toast_connect_first">Connect to a TV first</string>
     <string name="voice_prompt">Speak to type on %s</string>
     <string name="toast_sent">Sent: %s</string>
-    <string name="err_conn">Connection error (%1$s): %2$s</string>
+    <string name="err_conn">Couldn\'t connect to %1$s. Make sure phone and TV share the same Wi-Fi.</string>
     <string name="err_pin_len">PIN must be 6 HEX characters</string>
     <string name="err_pin_mismatch">Wrong PIN code</string>
     <string name="err_tv_rejected">TV rejected PIN</string>

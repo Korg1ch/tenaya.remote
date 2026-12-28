@@ -22,6 +22,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.speech.RecognizerIntent;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -113,9 +114,28 @@ public final class MainActivity extends Activity implements
 
     private ConnectivityManager connManager;
     private ConnectivityManager.NetworkCallback netCallback;
+    private Network lastActiveNetwork;
+    private Boolean lastVpnActive;
     private boolean userDisconnected = false;
     private boolean isForeground = false;
     private int reconnectAttempts = 0;
+    private long wolGraceUntilMs = 0L;
+    private long lastWolSentMs = 0L;
+    private Toast activeToast;
+    private final Runnable networkChangeTask = () -> {
+        if (!isForeground || userDisconnected) return;
+        if (discovery != null) {
+            discovery.stop();
+            discovery.start();
+        }
+        if (client.getState() == AtvRemoteClient.State.DISCONNECTED) {
+            reconnectAttempts = 0;
+            scheduleReconnect(700L);
+        }
+    };
+    private final Runnable hapPreviewTask = () -> {
+        if (haptic != null && haptic.isEnabled()) haptic.okForceClick();
+    };
 
     private TouchpadView touchpad;
     private LinearLayout splitPillWrap;
@@ -159,7 +179,6 @@ public final class MainActivity extends Activity implements
     private String selectedDeviceId;
     private String selectedHost;
     private String selectedName;
-    private String selectedMac;
     private int selectedPort = DiscoveryManager.DEFAULT_PORT;
     private List<DiscoveryManager.Device> knownDevices = new ArrayList<>();
 
@@ -170,6 +189,7 @@ public final class MainActivity extends Activity implements
     private TextView pinPositiveBtn;
     private EditText pinInput;
     private Dialog devicesSheet;
+    private LinearLayout devicesSheetList;
     private Dialog settingsSheet;
     private Dialog manualDialog;
     private PopupWindow menuPopup;
@@ -187,8 +207,9 @@ public final class MainActivity extends Activity implements
 
             if (tryReconnectPreferred()) {
                 reconnectAttempts++;
-                if (reconnectAttempts < 6) {
-                    long delay = Math.min(6000L, 1500L * reconnectAttempts);
+                boolean inWolGrace = SystemClock.uptimeMillis() < wolGraceUntilMs;
+                if (inWolGrace || reconnectAttempts < 6) {
+                    long delay = inWolGrace ? 2200L : Math.min(6000L, 1500L * reconnectAttempts);
                     uiHandler.postDelayed(this, delay);
                 }
             }
@@ -274,11 +295,11 @@ public final class MainActivity extends Activity implements
             if (looksLikeUrl(payload)) {
                 client.sendAppLink(payload);
                 haptic.confirm();
-                Toast.makeText(this, R.string.toast_opened_link, Toast.LENGTH_SHORT).show();
+                showToast(R.string.toast_opened_link);
             } else {
                 client.sendText(payload);
                 haptic.confirm();
-                Toast.makeText(this, getString(R.string.toast_sent, payload), Toast.LENGTH_SHORT).show();
+                showToast(getString(R.string.toast_sent, payload));
             }
         }
         if (pendingIntentAction != null) {
@@ -361,6 +382,11 @@ public final class MainActivity extends Activity implements
         if (gamepadView != null) gamepadView.releaseAllHeld();
         voiceStreamer.stop(false);
         if (client != null) client.shutdown();
+        if (haptic != null) haptic.release();
+        if (activeToast != null) {
+            try { activeToast.cancel(); } catch (Throwable ignored) {}
+            activeToast = null;
+        }
         if (mediaNotif != null && !notifRemoteEnabled) mediaNotif.dismiss();
         super.onDestroy();
     }
@@ -372,18 +398,32 @@ public final class MainActivity extends Activity implements
             netCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    onNetworkChanged();
+                    if (network != null && !network.equals(lastActiveNetwork)) {
+                        lastActiveNetwork = network;
+                        onNetworkChanged();
+                    }
                 }
 
                 @Override
                 public void onLost(Network network) {
-                    onNetworkChanged();
+                    if (network != null && network.equals(lastActiveNetwork)) {
+                        lastActiveNetwork = null;
+                        onNetworkChanged();
+                    }
                 }
 
                 @Override
                 public void onCapabilitiesChanged(Network network, android.net.NetworkCapabilities caps) {
-                    // Catches VPN toggle cleanly
-                    onNetworkChanged();
+                    if (caps == null) return;
+                    boolean vpn = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+                    boolean netChanged = (network != null && !network.equals(lastActiveNetwork)
+                            && !vpn && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI));
+                    boolean vpnChanged = (lastVpnActive != null && lastVpnActive != vpn);
+                    lastVpnActive = vpn;
+                    if (netChanged) lastActiveNetwork = network;
+                    if (netChanged || vpnChanged) {
+                        onNetworkChanged();
+                    }
                 }
             };
             connManager.registerNetworkCallback(new NetworkRequest.Builder().build(), netCallback);
@@ -400,17 +440,8 @@ public final class MainActivity extends Activity implements
     }
 
     private void onNetworkChanged() {
-        uiHandler.post(() -> {
-            if (!isForeground || userDisconnected) return;
-            if (discovery != null) {
-                discovery.stop();
-                discovery.start();
-            }
-            if (client.getState() == AtvRemoteClient.State.DISCONNECTED) {
-                reconnectAttempts = 0;
-                scheduleReconnect(700L);
-            }
-        });
+        uiHandler.removeCallbacks(networkChangeTask);
+        uiHandler.postDelayed(networkChangeTask, 450L);
     }
 
     private void scheduleReconnect(long delayMs) {
@@ -1011,12 +1042,29 @@ public final class MainActivity extends Activity implements
 
         if (clipText == null) {
             haptic.reject();
-            Toast.makeText(this, R.string.toast_clip_empty, Toast.LENGTH_SHORT).show();
+            showToast(R.string.toast_clip_empty);
             return;
         }
         haptic.confirm();
-        client.sendText(Normalizer.normalize(clipText, Normalizer.Form.NFC));
-        Toast.makeText(this, getString(R.string.toast_sent, clipPreview(clipText)), Toast.LENGTH_SHORT).show();
+        client.sendText(normalizeNfc(clipText));
+        showToast(getString(R.string.toast_sent, clipPreview(clipText)));
+    }
+
+    private static String normalizeNfc(String s) {
+        return Normalizer.isNormalized(s, Normalizer.Form.NFC)
+                ? s : Normalizer.normalize(s, Normalizer.Form.NFC);
+    }
+
+    private void showToast(int resId) {
+        showToast(getString(resId));
+    }
+
+    private void showToast(CharSequence msg) {
+        if (activeToast != null) {
+            try { activeToast.cancel(); } catch (Throwable ignored) {}
+        }
+        activeToast = Toast.makeText(this, msg, Toast.LENGTH_SHORT);
+        activeToast.show();
     }
 
     private static String clipPreview(String raw) {
@@ -1050,6 +1098,7 @@ public final class MainActivity extends Activity implements
 
     private View makeTopPowerButton() {
         FrameLayout outer = new FrameLayout(this);
+        outer.setClickable(true);
         FrameLayout inner = new FrameLayout(this);
         GradientDrawable bg = roundRectWithStroke(theme.surface, theme.cardStroke, dp(20));
         inner.setBackground(bg);
@@ -1058,16 +1107,22 @@ public final class MainActivity extends Activity implements
         outer.addView(inner, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
 
         final boolean[] longFired = {false};
+        final long[] chargeStartedAtMs = {0L};
         final Runnable hintTask = () -> {
             if (!longFired[0]) haptic.longPressHint();
         };
         final Runnable longTask = () -> {
             longFired[0] = true;
             if (!ensureConnected()) return;
+            chargeStartedAtMs[0] = SystemClock.uptimeMillis();
             haptic.powerMenuCharge();
             client.sendKey(KeyEvent.KEYCODE_POWER, AtvRemoteClient.DIR_START_LONG);
         };
 
+        outer.setOnClickListener(v -> {
+            haptic.powerTap();
+            triggerPowerOrWake();
+        });
         outer.setOnTouchListener((v, ev) -> {
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
@@ -1082,13 +1137,15 @@ public final class MainActivity extends Activity implements
                 uiHandler.removeCallbacks(hintTask);
                 uiHandler.removeCallbacks(longTask);
                 if (longFired[0]) {
-                    haptic.buttonRelease();
+                    // Do not cancel an in-flight SLOW_RISE -> THUD powerMenuCharge() composition
+                    if (SystemClock.uptimeMillis() - chargeStartedAtMs[0] >= 450L) {
+                        haptic.buttonRelease();
+                    }
                     if (client.isConnected()) {
                         client.sendKey(KeyEvent.KEYCODE_POWER, AtvRemoteClient.DIR_END_LONG);
                     }
                 } else if (act == MotionEvent.ACTION_UP && UiDrawables.isTouchInside(v, ev)) {
-                    haptic.powerTap();
-                    triggerPowerOrWake();
+                    v.performClick();
                 }
                 return true;
             }
@@ -1098,18 +1155,18 @@ public final class MainActivity extends Activity implements
     }
 
     /**
-     * Sends Power when awake, Wakeup+Power when connected in standby, or a Wake-on-LAN
-     * Magic Packet + reconnect when the TV is offline/asleep and has a saved MAC address.
+     * Sends Power when awake, Wakeup (with guarded Power fallback if still standby) when
+     * connected in standby, or a Wake-on-LAN Magic Packet + 30 s grace window when offline.
      */
     private void triggerPowerOrWake() {
         if (client != null && client.isConnected()) {
             if (!tvAwake) {
                 client.sendKey(KeyEvent.KEYCODE_WAKEUP, AtvRemoteClient.DIR_SHORT);
                 uiHandler.postDelayed(() -> {
-                    if (client.isConnected()) {
+                    if (!tvAwake && client.isConnected()) {
                         client.sendKey(KeyEvent.KEYCODE_POWER, AtvRemoteClient.DIR_SHORT);
                     }
-                }, 120L);
+                }, 500L);
             } else {
                 client.sendKey(KeyEvent.KEYCODE_POWER, AtvRemoteClient.DIR_SHORT);
             }
@@ -1117,11 +1174,17 @@ public final class MainActivity extends Activity implements
         }
         DiscoveryManager.Device target = resolveWakeTarget();
         if (target != null && target.mac != null) {
+            long now = SystemClock.uptimeMillis();
             userDisconnected = false;
-            WakeOnLan.sendAsync(connManager, target.mac, target.host);
-            Toast.makeText(this, getString(R.string.toast_waking, target.name), Toast.LENGTH_SHORT).show();
+            wolGraceUntilMs = now + 30_000L;
+            if (now - lastWolSentMs >= 1500L) {
+                lastWolSentMs = now;
+                WakeOnLan.sendAsync(connManager, target.mac, target.host);
+                showToast(getString(R.string.toast_waking, target.name));
+            }
+            updateHeaderStatus(client.getState(), selectedHost, selectedName);
             reconnectAttempts = 0;
-            scheduleReconnect(800L);
+            scheduleReconnect(1200L);
             return;
         }
         ensureConnected();
@@ -1151,6 +1214,7 @@ public final class MainActivity extends Activity implements
                                    Runnable tapHaptic, Runnable onClick,
                                    Runnable longHaptic, Runnable onLongClick) {
         FrameLayout box = new FrameLayout(this);
+        box.setClickable(true);
         GradientDrawable bg = strokeColor != 0
                 ? roundRectWithStroke(bgColor, strokeColor, radiusPx)
                 : roundRect(bgColor, radiusPx);
@@ -1169,6 +1233,18 @@ public final class MainActivity extends Activity implements
             if (longHaptic != null) longHaptic.run(); else haptic.heavy();
             onLongClick.run();
         };
+        box.setOnClickListener(v -> {
+            if (tapHaptic != null) tapHaptic.run(); else haptic.click();
+            if (onClick != null) onClick.run();
+        });
+        if (onLongClick != null) {
+            box.setLongClickable(true);
+            box.setOnLongClickListener(v -> {
+                if (longHaptic != null) longHaptic.run(); else haptic.heavy();
+                onLongClick.run();
+                return true;
+            });
+        }
         box.setOnTouchListener((v, ev) -> {
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
@@ -1187,8 +1263,7 @@ public final class MainActivity extends Activity implements
                 if (longFired[0]) {
                     haptic.buttonRelease();
                 } else if (act == MotionEvent.ACTION_UP && UiDrawables.isTouchInside(v, ev)) {
-                    if (tapHaptic != null) tapHaptic.run(); else haptic.click();
-                    if (onClick != null) onClick.run();
+                    v.performClick();
                 }
                 return true;
             }
@@ -1199,12 +1274,17 @@ public final class MainActivity extends Activity implements
 
     private View makeMediaPlayPauseButton() {
         FrameLayout box = new FrameLayout(this);
+        box.setClickable(true);
         final float restR = dp(8);
         final float pressR = dp(18);
         GradientDrawable bg = roundRectWithStroke(theme.surface, theme.cardStroke, restR);
         box.setBackground(bg);
         VectorIcons.IconView iv = new VectorIcons.IconView(this, VectorIcons.MEDIA_PLAY_PAUSE, theme.text);
         box.addView(iv, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        box.setOnClickListener(v -> {
+            haptic.mediaPlayToggle();
+            sendRemoteKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        });
         box.setOnTouchListener((v, ev) -> {
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
@@ -1214,8 +1294,7 @@ public final class MainActivity extends Activity implements
             } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
                 UiDrawables.animateExpressivePress(v, bg, restR, pressR, 0.93f, false);
                 if (act == MotionEvent.ACTION_UP && UiDrawables.isTouchInside(v, ev)) {
-                    haptic.mediaPlayToggle();
-                    sendRemoteKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                    v.performClick();
                 }
                 return true;
             }
@@ -1226,6 +1305,7 @@ public final class MainActivity extends Activity implements
 
     private View makeMediaSkipButton(int iconKind, final int tapKeyCode, final int holdKeyCode, boolean isLeft) {
         FrameLayout box = new FrameLayout(this);
+        box.setClickable(true);
         final boolean forward = !isLeft;
         final float outerR = dp(26);
         final float innerR = dp(8);
@@ -1250,6 +1330,10 @@ public final class MainActivity extends Activity implements
             }
         };
 
+        box.setOnClickListener(v -> {
+            haptic.mediaSkip(forward, false);
+            sendRemoteKey(tapKeyCode);
+        });
         box.setOnTouchListener((v, ev) -> {
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
@@ -1264,8 +1348,7 @@ public final class MainActivity extends Activity implements
                 if (holdFired[0]) {
                     haptic.buttonRelease();
                 } else if (act == MotionEvent.ACTION_UP && UiDrawables.isTouchInside(v, ev)) {
-                    haptic.mediaSkip(forward, false);
-                    sendRemoteKey(tapKeyCode);
+                    v.performClick();
                 }
                 return true;
             }
@@ -1276,6 +1359,7 @@ public final class MainActivity extends Activity implements
 
     private View makeSplitVolumeButton(int iconKind, final int keyCode, boolean isLeft) {
         FrameLayout box = new FrameLayout(this);
+        box.setClickable(true);
         final boolean isUp = !isLeft;
         final int[] repeatCount = {0};
         final float outerR = dp(28);
@@ -1300,6 +1384,13 @@ public final class MainActivity extends Activity implements
             }
         };
 
+        // Accessibility / TalkBack / external keyboard activation
+        box.setOnClickListener(v -> {
+            if (ensureConnected()) {
+                emitVolumeHaptic(isUp, 0);
+                client.sendKey(keyCode, AtvRemoteClient.DIR_SHORT);
+            }
+        });
         box.setOnTouchListener((v, ev) -> {
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
@@ -1341,10 +1432,6 @@ public final class MainActivity extends Activity implements
                 .start();
     }
 
-    private boolean isAccentActive() {
-        return client != null && client.getState() == AtvRemoteClient.State.CONNECTED;
-    }
-
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
@@ -1371,18 +1458,18 @@ public final class MainActivity extends Activity implements
             reconnectAttempts = 0;
             tryReconnectPreferred();
         }
-        Toast.makeText(this, R.string.toast_connect_first, Toast.LENGTH_SHORT).show();
+        showToast(R.string.toast_connect_first);
         return false;
     }
 
     private void connectToDevice(DiscoveryManager.Device d) {
         userDisconnected = false;
         reconnectAttempts = 0;
+        wolGraceUntilMs = 0L;
         uiHandler.removeCallbacks(reconnectTask);
         selectedDeviceId = d.id;
         selectedHost = d.host;
         selectedName = d.name;
-        selectedMac = d.mac;
         selectedPort = d.port > 0 ? d.port : DiscoveryManager.DEFAULT_PORT;
         discovery.setLastDevice(d.id, d.host);
         client.connect(d.id, d.name, d.host, selectedPort);
@@ -1397,13 +1484,15 @@ public final class MainActivity extends Activity implements
             for (DiscoveryManager.Device d : devices) {
                 if (selectedDeviceId.equals(d.id)) {
                     selectedHost = d.host;
-                    if (d.mac != null) selectedMac = d.mac;
                     break;
                 }
             }
         }
         if (!userDisconnected && client.getState() == AtvRemoteClient.State.DISCONNECTED) {
             tryReconnectPreferred();
+        }
+        if (devicesSheet != null && devicesSheet.isShowing() && devicesSheetList != null) {
+            populateDeviceList(devicesSheetList, devices);
         }
         updateHeaderStatus(client.getState(), selectedHost, selectedName);
     }
@@ -1417,6 +1506,7 @@ public final class MainActivity extends Activity implements
         }
         if (state == AtvRemoteClient.State.CONNECTED && host != null) {
             reconnectAttempts = 0;
+            wolGraceUntilMs = 0L;
             uiHandler.removeCallbacks(reconnectTask);
             selectedHost = host;
             if (label != null && !label.isEmpty()) selectedName = label;
@@ -1462,12 +1552,11 @@ public final class MainActivity extends Activity implements
         uiHandler.removeCallbacks(tvVoiceFallbackTask);
         if (active) {
             awaitingTvVoiceBegin = false;
-            if (!voiceStreamer.start(client, sessionId, () -> Toast.makeText(
-                    this, R.string.toast_voice_done, Toast.LENGTH_SHORT).show())) {
+            if (!voiceStreamer.start(client, sessionId, () -> showToast(R.string.toast_voice_done))) {
                 launchPhoneSpeechRecognizer();
             } else {
                 haptic.voiceAwake();
-                Toast.makeText(this, R.string.toast_voice_streaming, Toast.LENGTH_SHORT).show();
+                showToast(R.string.toast_voice_streaming);
             }
         } else {
             awaitingTvVoiceBegin = false;
@@ -1538,11 +1627,17 @@ public final class MainActivity extends Activity implements
                 break;
             case CONNECTING:
             case PAIRING:
-                deviceLabel.setText(title != null ? title + "…" : getString(R.string.searching_tv));
+                if (SystemClock.uptimeMillis() < wolGraceUntilMs) {
+                    deviceLabel.setText(R.string.status_waking);
+                } else {
+                    deviceLabel.setText(title != null ? title + "…" : getString(R.string.searching_tv));
+                }
                 break;
             case DISCONNECTED:
             default:
-                if (title != null && !title.isEmpty()) {
+                if (SystemClock.uptimeMillis() < wolGraceUntilMs) {
+                    deviceLabel.setText(R.string.status_waking);
+                } else if (title != null && !title.isEmpty()) {
                     deviceLabel.setText(title);
                 } else {
                     deviceLabel.setText(knownDevices.isEmpty() ? R.string.searching_tv : R.string.choose_tv);
@@ -1591,7 +1686,7 @@ public final class MainActivity extends Activity implements
             String raw = pinInput.getText().toString().trim().toUpperCase(Locale.US);
             String clean = raw.replaceAll("[^0-9A-F]", "");
             if (clean.length() != 6) {
-                Toast.makeText(this, R.string.err_pin_len, Toast.LENGTH_SHORT).show();
+                showToast(R.string.err_pin_len);
                 return;
             }
             pinPositiveBtn.setEnabled(false);
@@ -1618,7 +1713,7 @@ public final class MainActivity extends Activity implements
             discovery.setLastDevice(updated.id, host);
         }
         haptic.confirm();
-        Toast.makeText(this, getString(R.string.toast_paired, name), Toast.LENGTH_SHORT).show();
+        showToast(getString(R.string.toast_paired, name));
     }
 
     @Override
@@ -1626,28 +1721,33 @@ public final class MainActivity extends Activity implements
         switch (errorCode) {
             case AtvRemoteClient.ERR_PIN_LEN:
                 if (pinPositiveBtn != null) pinPositiveBtn.setEnabled(true);
-                Toast.makeText(this, R.string.err_pin_len, Toast.LENGTH_SHORT).show();
+                showToast(R.string.err_pin_len);
                 break;
             case AtvRemoteClient.ERR_PIN_MISMATCH:
                 if (pinPositiveBtn != null) pinPositiveBtn.setEnabled(true);
                 if (pinInput != null) pinInput.setText("");
-                Toast.makeText(this, R.string.err_pin_mismatch, Toast.LENGTH_SHORT).show();
+                showToast(R.string.err_pin_mismatch);
                 break;
             case AtvRemoteClient.ERR_TV_REJECTED:
                 dismissSafe(pinDialog);
-                Toast.makeText(this, R.string.err_tv_rejected, Toast.LENGTH_SHORT).show();
+                showToast(R.string.err_tv_rejected);
                 break;
             case AtvRemoteClient.ERR_PAIR_CLOSED:
                 dismissSafe(pinDialog);
-                Toast.makeText(this, R.string.err_pair_closed, Toast.LENGTH_SHORT).show();
+                showToast(R.string.err_pair_closed);
                 break;
             case AtvRemoteClient.ERR_CONN:
             default:
                 dismissSafe(pinDialog);
+                if (discovery != null) discovery.markOffline(selectedDeviceId, host);
+                if (SystemClock.uptimeMillis() < wolGraceUntilMs) {
+                    // TV is still waking after WoL; keep silent and let reconnectTask retry
+                    break;
+                }
                 if (reconnectAttempts == 0) {
-                    String h = (host != null && !host.isEmpty()) ? host : "TV";
-                    String d = (detail != null && !detail.isEmpty()) ? detail : "failed";
-                    Toast.makeText(this, getString(R.string.err_conn, h, d), Toast.LENGTH_SHORT).show();
+                    String targetLabel = (selectedName != null && !selectedName.isEmpty())
+                            ? selectedName : ((host != null && !host.isEmpty()) ? host : "TV");
+                    showToast(getString(R.string.err_conn, targetLabel));
                 }
                 break;
         }
@@ -1673,11 +1773,15 @@ public final class MainActivity extends Activity implements
             showDevicePickerSheet();
         });
 
-        if (client.getState() != AtvRemoteClient.State.DISCONNECTED) {
-            addMenuItem(container, VectorIcons.DISCONNECT, getString(R.string.menu_disconnect), false, () -> {
+        AtvRemoteClient.State st = client.getState();
+        if (st != AtvRemoteClient.State.DISCONNECTED) {
+            int discLabelRes = (st == AtvRemoteClient.State.CONNECTED)
+                    ? R.string.menu_disconnect : R.string.menu_cancel_connect;
+            addMenuItem(container, VectorIcons.DISCONNECT, getString(discLabelRes), false, () -> {
                 haptic.backStep();
                 menuPopup.dismiss();
                 userDisconnected = true;
+                wolGraceUntilMs = 0L;
                 uiHandler.removeCallbacks(reconnectTask);
                 client.disconnect();
             });
@@ -1887,7 +1991,8 @@ public final class MainActivity extends Activity implements
             }
             uiPrefs.edit().putInt(KEY_HAPTIC_LEVEL, val).apply();
             refreshHap.run();
-            haptic.okForceClick();
+            uiHandler.removeCallbacks(hapPreviewTask);
+            uiHandler.postDelayed(hapPreviewTask, 110L);
         }, false);
         hapSlider.setContentDescription(getString(R.string.label_haptic));
         sheet.addView(hapSlider, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(42), 0, dp(4), 0, dp(18)));
@@ -2085,6 +2190,11 @@ public final class MainActivity extends Activity implements
             pb.getIndeterminateDrawable().setTint(theme.accent);
         }
         sheet.addView(pb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+        final Runnable hidePbTask = () -> {
+            pb.setIndeterminate(false);
+            pb.setVisibility(View.INVISIBLE);
+        };
+        uiHandler.postDelayed(hidePbTask, 4500L);
 
         TextView sectionTv = new TextView(this);
         sectionTv.setText(R.string.dlg_available_devices);
@@ -2099,8 +2209,43 @@ public final class MainActivity extends Activity implements
         listCol.setOrientation(LinearLayout.VERTICAL);
         listCol.setPadding(dp(16), 0, dp(16), 0);
         scroll.addView(listCol);
+        devicesSheetList = listCol;
+        populateDeviceList(listCol, discovery.getDevices());
 
-        final List<DiscoveryManager.Device> list = discovery.getDevices();
+        sheet.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView helpTv = new TextView(this);
+        helpTv.setText(R.string.dlg_devices_help);
+        helpTv.setTextColor(theme.muted);
+        helpTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        helpTv.setLineSpacing(dp(3), 1f);
+        helpTv.setPadding(dp(24), dp(14), dp(24), dp(12));
+        sheet.addView(helpTv);
+
+        TextView manualLink = new TextView(this);
+        manualLink.setText(R.string.dlg_add_manual);
+        manualLink.setTextColor(theme.accent);
+        manualLink.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        manualLink.setPaintFlags(manualLink.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+        manualLink.setPadding(dp(24), dp(4), dp(24), dp(8));
+        manualLink.setOnClickListener(v -> {
+            haptic.click();
+            dismissSafe(devicesSheet);
+            showManualIpDialog();
+        });
+        sheet.addView(manualLink);
+
+        devicesSheet = createBottomSheetDialog(sheet, scroll);
+        devicesSheet.setOnDismissListener(d -> {
+            uiHandler.removeCallbacks(hidePbTask);
+            devicesSheetList = null;
+        });
+        devicesSheet.show();
+    }
+
+    private void populateDeviceList(LinearLayout listCol, List<DiscoveryManager.Device> list) {
+        listCol.removeAllViews();
         for (final DiscoveryManager.Device d : list) {
             boolean isActive = ((selectedDeviceId != null && selectedDeviceId.equals(d.id)) || d.host.equals(selectedHost))
                     && client.getState() == AtvRemoteClient.State.CONNECTED;
@@ -2165,44 +2310,15 @@ public final class MainActivity extends Activity implements
                     selectedDeviceId = null;
                     selectedHost = null;
                     selectedName = null;
-                    selectedMac = null;
                 }
                 discovery.removeDevice(d.id, d.host);
                 certManager.unpinServerCert(d.id, d.host);
-                dismissSafe(devicesSheet);
-                showDevicePickerSheet();
+                populateDeviceList(listCol, discovery.getDevices());
                 return true;
             });
 
             listCol.addView(item, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(64), 0, 0, 0, dp(10)));
         }
-
-        sheet.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView helpTv = new TextView(this);
-        helpTv.setText(R.string.dlg_devices_help);
-        helpTv.setTextColor(theme.muted);
-        helpTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        helpTv.setLineSpacing(dp(3), 1f);
-        helpTv.setPadding(dp(24), dp(14), dp(24), dp(12));
-        sheet.addView(helpTv);
-
-        TextView manualLink = new TextView(this);
-        manualLink.setText(R.string.dlg_add_manual);
-        manualLink.setTextColor(theme.accent);
-        manualLink.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        manualLink.setPaintFlags(manualLink.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
-        manualLink.setPadding(dp(24), dp(4), dp(24), dp(8));
-        manualLink.setOnClickListener(v -> {
-            haptic.click();
-            dismissSafe(devicesSheet);
-            showManualIpDialog();
-        });
-        sheet.addView(manualLink);
-
-        devicesSheet = createBottomSheetDialog(sheet, scroll);
-        devicesSheet.show();
     }
 
     private void showManualIpDialog() {
@@ -2258,7 +2374,10 @@ public final class MainActivity extends Activity implements
                 () -> dismissSafe(manualDialog));
         TextView connectBtn = makeDialogButton(getString(R.string.dlg_connect), theme.accent, theme.onAccent, () -> {
             String host = ipEd.getText().toString().trim();
-            if (host.isEmpty()) return;
+            if (host.isEmpty()) {
+                haptic.reject();
+                return;
+            }
             String name = nameEd.getText().toString().trim();
             String mac = macEd.getText().toString().trim();
             dismissSafe(manualDialog);
@@ -2295,12 +2414,14 @@ public final class MainActivity extends Activity implements
     private Dialog createBottomSheetDialog(View content, ScrollView innerScroll) {
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        View swipeWrapped = UiDrawables.wrapSwipeDismissSheet(this, d, content, innerScroll, haptic::backStep);
+        View swipeWrapped = UiDrawables.wrapSwipeDismissSheet(
+                this, d, content, innerScroll, haptic::backStep, haptic::elasticSettle);
         d.setContentView(swipeWrapped);
         d.setCancelable(true);
         d.setCanceledOnTouchOutside(true);
         Window w = d.getWindow();
         if (w != null) {
+            w.setWindowAnimations(0);
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             w.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             int maxW = Math.min(getResources().getDisplayMetrics().widthPixels, dp(640));
@@ -2387,11 +2508,11 @@ public final class MainActivity extends Activity implements
         if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null) {
             ArrayList<String> res = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (res != null && !res.isEmpty() && !TextUtils.isEmpty(res.get(0))) {
-                String spoken = Normalizer.normalize(res.get(0).trim(), Normalizer.Form.NFC);
+                String spoken = normalizeNfc(res.get(0).trim());
                 if (client.isConnected()) {
                     haptic.confirm();
                     client.sendText(spoken);
-                    Toast.makeText(this, getString(R.string.toast_sent, spoken), Toast.LENGTH_SHORT).show();
+                    showToast(getString(R.string.toast_sent, spoken));
                 }
             }
         }
