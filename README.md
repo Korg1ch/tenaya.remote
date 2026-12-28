@@ -1,22 +1,153 @@
+<div align="center">
+
 # Tenaya Remote
 
-A minimalist, zero-dependency (**~186 KB** APK) open-source remote control app for Android TV devices, engineered in pure Java + Android SDK (`aapt2`, `javac`, `R8`, `zipalign`, `apksigner` — no Gradle, no AndroidX, no third-party libraries, zero trackers, zero telemetry).
+**A fast, tiny, private remote control for your Android TV.**
+No account. No ads. No tracking. Just your phone and your TV.
 
-Part of the **Tenaya** TV suite (*Tenaya Remote*, *Tenaya Launcher*, *Tenaya Mount*).
+[![Latest release](https://img.shields.io/github/v/release/Korg1ch/tenaya.remote?style=for-the-badge&color=6750A4&label=release)](https://github.com/Korg1ch/tenaya.remote/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Korg1ch/tenaya.remote/total?style=for-the-badge&color=2E7D32)](https://github.com/Korg1ch/tenaya.remote/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/Korg1ch/tenaya.remote/build.yml?style=for-the-badge&label=build)](https://github.com/Korg1ch/tenaya.remote/actions)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=for-the-badge)](LICENSE)
 
-Built around **Material 3 Expressive** dynamic color & spring-driven shape-morphing motion, a **360° inertial swipe touchpad & 8-way analog D-pad**, a **zero-allocation 3-tier adaptive tactile choreography engine**, and a **zero-latency live keyboard** supporting full Unicode / Cyrillic and multilingual voice input.
+![Size](https://img.shields.io/badge/APK-~200%20KB-success?style=flat-square)
+![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square)
+![Telemetry](https://img.shields.io/badge/telemetry-none-brightgreen?style=flat-square)
+![Languages](https://img.shields.io/badge/languages-EN%20%7C%20RU-informational?style=flat-square)
 
-| Metric | Value |
-|---|---|
-| **APK Size** | ~186 KB (`145 KB` R8-shrunk `classes.dex` stored uncompressed `m=0` for direct ART mmap) |
-| **External Dependencies** | **0** (pure `android.jar` + JDK 8) |
-| **Android Compatibility** | Android 5.0 (`API 21`) → Android 17 (`targetSdk 35`) |
-| **Network Protocol** | Pure Android TV Remote Protocol v2 (`_androidtvremote2._tcp`, mTLS RSA-2048 + TOFU) |
-| **License** | GNU GPL v3.0 or later (`GPL-3.0-or-later`) |
+[**Download**](https://github.com/Korg1ch/tenaya.remote/releases/latest) · [How it works](#how-to-start) · [FAQ](#faq) · [Русский](#по-русски)
+
+</div>
 
 ---
 
-## Why Tenaya Remote?
+## What is this?
+
+Tenaya Remote turns your phone into a full remote for any Android TV or Google TV box that supports the standard Google remote protocol. It is the same protocol the official Google TV app uses, so there is nothing to install on the TV and no Developer Options to switch on.
+
+The whole app is about 200 KB. For comparison, most remote apps weigh 30 to 100 MB because of ads, analytics and cloud services. This one has none of that.
+
+## Why you might like it
+
+| | |
+|---|---|
+| **Instant** | Finds your TV on Wi-Fi by itself. Reconnects when you come back to the app or switch networks. |
+| **Touchpad** | Swipe anywhere to move, tap for OK, two fingers for Back. Smooth flick scrolling with adjustable speed. |
+| **Real keyboard** | Type on your phone keyboard and text appears on the TV as you type. Works with Russian, emoji and voice input. |
+| **Game controller** | Switch to gamepad mode: D-pad, A/B/X/Y and shoulder buttons with multi-touch. |
+| **Feels good** | Carefully tuned vibration for every button, with a strength slider. Works on cheap phones too. |
+| **Everywhere** | Home screen widget, quick settings tile, lock-screen mini remote, smart home controls panel, NFC tags. |
+| **Wake your TV** | Sleep and wake with one tap. Wake-on-LAN for boxes that go fully offline. |
+| **Looks native** | Material You colors from your wallpaper, light and dark themes, tablet and foldable layouts. |
+| **Accessible** | Works with TalkBack, and every action has a visual and tactile signal, never sound only. |
+| **Private** | Only talks to your TV over your local network. No account, no cloud, no analytics. |
+
+## How to start
+
+1. **Download** the APK from the [latest release](https://github.com/Korg1ch/tenaya.remote/releases/latest) and install it. Android will ask you to allow installs from your browser or file manager.
+2. Make sure your phone and TV are on **the same Wi-Fi** network.
+3. Open the app and pick your TV from the list. If it is not shown, add it by IP address.
+4. A **pairing code** appears on the TV. Type it into the phone. You only do this once.
+5. That's it. Swipe, tap, type.
+
+> [!TIP]
+> If your TV is asleep and does not wake from the app, turn on Wake-on-LAN in the device settings and enter the TV's MAC address.
+
+## Verify your download
+
+Every release ships with `SHA256SUMS.txt` and is signed with the same key every time. You can check the file before installing:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+apksigner verify --print-certs Tenaya-Remote-<version>.apk
+```
+
+Also published: an unsigned build (for F-Droid and reproducible-build checks).
+
+## FAQ
+
+<details>
+<summary><b>Which TVs work?</b></summary>
+
+Android TV and Google TV devices that support the Android TV Remote protocol v2, which is nearly everything made since 2019: Sony, TCL, Xiaomi, Philips, Nvidia Shield, Chromecast with Google TV, most TV boxes. Older Android TV versions may need an update of the Android TV Remote Service from the Play Store.
+</details>
+
+<details>
+<summary><b>Does it work with Apple TV, Samsung, LG or Roku?</b></summary>
+
+No. Those use different protocols. This app speaks only the Android TV one.
+</details>
+
+<details>
+<summary><b>Do I need Bluetooth or location permission?</b></summary>
+
+No. Everything goes over Wi-Fi. The app asks for network access, vibration, microphone (only if you use voice input) and notifications (only if you enable the lock-screen remote).
+</details>
+
+<details>
+<summary><b>Is it safe?</b></summary>
+
+Pairing uses mutual TLS with a certificate generated on your phone, and the TV's certificate is pinned on first use. The code is open, the app has no third-party libraries and sends nothing anywhere except to your TV.
+</details>
+
+<details>
+<summary><b>The TV is not found.</b></summary>
+
+Check that both devices are on the same network and that guest-network or "client isolation" is off on your router. If you use a VPN on the phone, the app routes around it for local traffic, but you can also add the TV by IP address manually.
+</details>
+
+<details>
+<summary><b>Phone vibrates too strongly or too weakly.</b></summary>
+
+Open Settings and move the haptic strength slider (10 steps), or turn vibration off.
+</details>
+
+<details>
+<summary><b>Why is the app so small?</b></summary>
+
+It is written in plain Java against the raw Android SDK. No Gradle, no AndroidX, no Compose, no Protobuf library. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full reasoning.
+</details>
+
+## Quick facts
+
+| | |
+|---|---|
+| **APK size** | about 200 KB |
+| **Android** | 5.0 and newer (API 21 to 36) |
+| **Architectures** | Universal. Pure Java, runs on arm64, armv7, x86 and x86_64 |
+| **Dependencies** | 0 |
+| **Protocol** | Android TV Remote v2 (`_androidtvremote2._tcp`, mTLS, certificate pinning) |
+| **Package** | `tenaya.korg1ch.remote` |
+| **License** | GNU GPL v3.0 or later |
+
+## Part of the Tenaya suite
+
+Tenaya Remote works great alone, and is designed to match its siblings: **Tenaya Launcher** (the TV home screen) and **Tenaya Mount** (WebDAV file access to the box).
+
+---
+
+## По-русски
+
+**Tenaya Remote** это маленький (около 200 КБ) пульт для Android TV и Google TV прямо в телефоне. Без аккаунтов, рекламы и слежки. Устанавливать на телевизор ничего не нужно.
+
+- Скачайте APK из [последнего релиза](https://github.com/Korg1ch/tenaya.remote/releases/latest).
+- Телефон и ТВ должны быть в одной Wi-Fi сети. Выберите ТВ в списке и введите код с экрана, один раз.
+- Свайпы и тап по тачпаду, клавиатура телефона с русским и голосовым вводом, режим геймпада, виджет, плитка в шторке, пульт на экране блокировки, Wake-on-LAN.
+- Настройки вибрации на 10 ступеней, светлая и тёмная темы, планшеты и складные телефоны, TalkBack.
+
+Все технические подробности ниже на английском.
+
+---
+
+# Technical reference
+
+For the full engineering breakdown (what, why and how for every subsystem) see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+<details>
+<summary><b>Engineering rationale</b></summary>
+
+### Why it is built this way
 
 Modern TV remote apps routinely ship 30–100 MB of multi-framework UI toolkits, analytics SDKs, cloud accounts, and background services just to send keycodes over local Wi-Fi. **Tenaya Remote** takes the opposite engineering approach:
 
@@ -27,9 +158,12 @@ Modern TV remote apps routinely ship 30–100 MB of multi-framework UI toolkits,
 
 For the full engineering breakdown — *what, why, and how* every subsystem was designed — see [ARCHITECTURE.md](ARCHITECTURE.md).
 
----
+</details>
 
-## Highlights
+<details>
+<summary><b>Full feature list</b></summary>
+
+### Highlights
 
 - **Android TV Remote Protocol v2 (`_androidtvremote2._tcp`)**
   - Automatic LAN discovery via `NsdManager` with serialized resolution queue, API 34+ multi-address IPv4 preference (reliable on dual-stack Nvidia Shield / Sony Bravia), plus manual IP & optional Wake-on-LAN MAC entry.
@@ -71,9 +205,9 @@ For the full engineering breakdown — *what, why, and how* every subsystem was 
   - Works seamlessly with modern soft keyboards, swipe-typing, Cyrillic, and Android 14–16 `replaceText` (via an isolated API 34 subclass so `minSdk 21` remains intact).
   - Material You **accent-highlighted Microphone button** triggers Android Speech Recognition (`RU` default, configurable `Auto / RU / EN`) or optional **Native TV Assistant PCM Streaming** (`msg 30–32`).
 
----
+</details>
 
-## Controls & Tactile Map
+## Controls and tactile map
 
 | Control / Gesture | TV Action | Tactile Signature (Tier 3 LRA) |
 |---|---|---|
@@ -94,7 +228,7 @@ For the full engineering breakdown — *what, why, and how* every subsystem was 
 
 ---
 
-## Project Structure
+## Project structure
 
 ```text
 tenaya-remote/
@@ -146,7 +280,7 @@ tenaya-remote/
 
 ---
 
-## Automation, NFC & External Control
+## Automation, NFC and external control
 
 Tenaya Remote exposes a zero-UI background command interface for **Tasker**, **MacroDroid**, **Automate**, **NFC tags**, **QR codes**, and **Assistant Routines**:
 
@@ -170,7 +304,7 @@ Supported `cmd` values: `play_pause`, `play`, `pause`, `next`, `prev`, `rewind`,
 
 ---
 
-## Building & Installing
+## Building from source
 
 ### Prerequisites
 - **JDK 11+** (`javac`, `jar`, `keytool`)
@@ -203,7 +337,7 @@ adb install -r ./out/tenaya-remote.apk
 
 ---
 
-## License & Disclaimer
+## License and disclaimer
 
 Released under the **GNU General Public License v3.0 or later** — see [LICENSE](LICENSE).
 
