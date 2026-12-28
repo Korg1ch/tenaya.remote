@@ -1,0 +1,2 @@
+- Canonical Material 3 Adaptive two-pane layout for tablets, unfolded foldables (>=600dp), and landscape (Touchpad under left edge, Media/Nav/Volume under right edge), plus strict 24dp grid alignment on phones and automatic touchpad hint clearance on short landscape screens.
+- Faster cold-start Time-To-First-Frame: deferred RSA-2048/X.509 certificate loading off the UI thread, batched Android 11+ vibrator primitive probing into a single Binder IPC, and deferred network registration until after first draw.

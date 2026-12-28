@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="open_keyboard"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_tile"
+        android:shortcutShortLabel="@string/shortcut_keyboard"
+        android:shortcutLongLabel="@string/btn_open_keyboard">
+        <intent
+            android:action="tenaya.korg1ch.remote.ACTION_KEYBOARD"
+            android:targetPackage="tenaya.korg1ch.remote"
+            android:targetClass="tenaya.korg1ch.remote.MainActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="keyboard" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="voice_search"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_tile"
+        android:shortcutShortLabel="@string/shortcut_voice"
+        android:shortcutLongLabel="@string/shortcut_voice">
+        <intent
+            android:action="tenaya.korg1ch.remote.ACTION_VOICE"
+            android:targetPackage="tenaya.korg1ch.remote"
+            android:targetClass="tenaya.korg1ch.remote.MainActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="voice" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="wake_tv"
+        android:enabled="true"
+        android:icon="@drawable/ic_qs_tile"
+        android:shortcutShortLabel="@string/shortcut_wake"
+        android:shortcutLongLabel="@string/shortcut_wake">
+        <intent
+            android:action="tenaya.korg1ch.remote.ACTION_WAKE"
+            android:targetPackage="tenaya.korg1ch.remote"
+            android:targetClass="tenaya.korg1ch.remote.MainActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="wake tv" />
+        </capability-binding>
+    </shortcut>
+
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="tenaya.korg1ch.remote"
+            android:targetClass="tenaya.korg1ch.remote.MainActivity">
+            <parameter
+                android:name="feature"
+                android:key="feature" />
+        </intent>
+    </capability>
+</shortcuts>

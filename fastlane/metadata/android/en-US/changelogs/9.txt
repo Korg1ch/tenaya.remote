@@ -1,0 +1,4 @@
+- Material 3 Expressive motion overhaul: analytic underdamped spring rebounds, corner-radius squircle morphing on press, spring-gliding morphing sliders, touchpad pulse ring, and smooth keyboard/sheet/dropdown transitions.
+- Zero-allocation Haptics 2.0: pre-baked VibrationEffect cache, pre-threshold long-press anticipation tick, TV volume boundary wall-bump (THUD), and dedicated Menu/Toggle/Mode Switch signatures.
+- R8 release shrinking, aapt2 resource optimization, and true uncompressed STORED (m=0) DEX packing for >2x smaller installed App Size and faster cold starts.
+- Compact circular Menu button beside a pixel-centered Open Keyboard pill, 4x2 D-Pad home widget with per-widget TV switcher, and 1-tap Clipboard Paste button.

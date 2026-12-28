@@ -1,0 +1,4 @@
+- Added Android Device Controls (API 30+): Power/Wake, Play/Pause, and interactive Volume/Mute slider tiles right in Android's Smart Home panel and Lock Screen.
+- Added optional Lock-Screen & Notification Shade mini-remote (MediaSession + Notification.MediaStyle) with smartwatch & Bluetooth media button support.
+- Added headless Automation API (RemoteCommandReceiver & tenaya:// deep links) for Tasker, MacroDroid, NFC tags, QR codes, and Assistant routines.
+- Added Keep Screen On toggle in Settings.

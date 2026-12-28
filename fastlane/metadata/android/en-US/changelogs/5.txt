@@ -1,0 +1,4 @@
+- Hardened ATVR v2 OEM compatibility across Sony Bravia, Nvidia Shield, TCL, Hisense, Xiaomi & Philips: API 34+ IPv4/IPv6 mDNS resolution, anti-loop wake reconnect, RemoteConfigure feature-mask negotiation, and exact msg 50 volume/max sync.
+- Added 1-tap Clipboard Paste chip right above the live keyboard for instant passwords, 2FA codes, and URLs.
+- Added optional Native TV Assistant Voice Streaming (ATVR v2 msg 30-32, 8 kHz 16-bit mono PCM) with automatic fallback to phone speech recognition.
+- Added Material You 4x1 Home Screen Quick Remote Widget (Power/Wake, Back, Home, Play/Pause, Vol-, Vol+).

@@ -1,0 +1,4 @@
+- Fixed unexpected OK/Enter submission after Cyrillic / voice dictation, eliminated duplicate Enter key events on soft keyboard UP, and added Unicode NFC normalization for international scripts and diacritics.
+- Added interactive swipe-down-to-dismiss gesture (with ScrollView cooperation, dynamic dim fade, and spring snap-back) to Settings and Device Picker bottom sheets.
+- Adaptive layout for foldables, tablets, landscape, and large display scales: ergonomic 2-column split in landscape, centered 440dp column on portrait tablets/foldables, compact vertical scaling on zoomed screens, and zero-disconnect live reconfiguration.
+- Full TalkBack & accessibility pass: localized contentDescriptions on every control, Switch/SeekBar roles with TalkBack scroll actions on sliders, live connection announcements, and 100% visual + tactile feedback with zero audio-only cues.

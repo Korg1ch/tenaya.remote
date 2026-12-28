@@ -1,0 +1,5 @@
+- Fixed live keyboard & voice cursor synchronization for stock Android TV / Google TV devices.
+- Switched device identity & certificate pinning from volatile IP/name to hardware-stable mDNS MAC / cert fingerprint (seamless DHCP IP migration, safe with identically named TVs).
+- Added Wake-on-LAN (Magic Packet over Wi-Fi/LAN bypassing phone VPN) and live Mute / Standby button indicators.
+- Added Android Quick Settings Tile, Share-to-TV (URL launch & text), App Shortcuts, and Assistant capability bindings.
+- Added Auto / Light / Dark Material You theme switcher and lowered minSdk to Android 5.0 (API 21).

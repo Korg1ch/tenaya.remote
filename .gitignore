@@ -1,0 +1,19 @@
+# Build outputs
+build/
+out/
+*.apk
+*.idsig
+*.dex
+
+# Keystores & temporary dumps
+*.keystore
+*.jks
+_project_dump.txt
+dump*.txt
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

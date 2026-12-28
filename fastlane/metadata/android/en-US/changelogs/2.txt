@@ -1,0 +1,4 @@
+- Rebranded as Tenaya Remote (tenaya.korg1ch.remote) under GNU GPL v3.
+- Added 3-tier adaptive tactile choreography engine with distinct button signatures and 10-step perceptual strength slider.
+- Highlighted voice input button with Material You accent fill.
+- Improved Cyrillic live typing, Gboard replaceText handling, and Russian default voice recognition.

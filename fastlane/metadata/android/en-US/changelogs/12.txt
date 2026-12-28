@@ -1,0 +1,2 @@
+- Added full multi-touch Material 3 Expressive Gamepad Mode (3rd mode in header menu): 8-way rolling Cross D-Pad with simultaneous diagonals, rolling A/B/X/Y diamond, L2/L1/R1/R2 shoulders, and SELECT/HOME/START over pure ATVR v2 START_LONG/END_LONG events.
+- Automatic stuck-key safety release on pause/exit and adaptive landscape + portrait controller geometry.

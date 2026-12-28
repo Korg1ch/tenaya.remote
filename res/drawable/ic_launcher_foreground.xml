@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sculpted remote body inside 66dp safe zone (35..73 x 26..82) -->
+    <path
+        android:fillColor="#262C29"
+        android:pathData="M45,26 H63 A10,10 0 0,1 73,36 V72 A10,10 0 0,1 63,82 H45 A10,10 0 0,1 35,72 V36 A10,10 0 0,1 45,26 Z" />
+    <!-- Subtle inner highlight rim -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3A453F"
+        android:strokeWidth="1.2"
+        android:pathData="M45,26.6 H63 A9.4,9.4 0 0,1 72.4,36 V72 A9.4,9.4 0 0,1 63,81.4 H45 A9.4,9.4 0 0,1 35.6,72 V36 A9.4,9.4 0 0,1 45,26.6 Z" />
+    <!-- Material You mint touchpad surface -->
+    <path
+        android:fillColor="#73DC91"
+        android:pathData="M46,32 H62 A6,6 0 0,1 68,38 V49 A6,6 0 0,1 62,55 H46 A6,6 0 0,1 40,49 V38 A6,6 0 0,1 46,32 Z" />
+    <!-- Center thumb dot -->
+    <path
+        android:fillColor="#112217"
+        android:pathData="M54,43.5 m-3.6,0 a3.6,3.6 0,1 1,7.2 0 a3.6,3.6 0,1 1,-7.2 0" />
+    <!-- Left & Right tactile buttons -->
+    <path
+        android:fillColor="#DCE4DF"
+        android:pathData="M45,63.5 m-3.2,0 a3.2,3.2 0,1 1,6.4 0 a3.2,3.2 0,1 1,-6.4 0" />
+    <path
+        android:fillColor="#DCE4DF"
+        android:pathData="M63,63.5 m-3.2,0 a3.2,3.2 0,1 1,6.4 0 a3.2,3.2 0,1 1,-6.4 0" />
+    <!-- Bottom sculpted volume/media capsule -->
+    <path
+        android:fillColor="#73DC91"
+        android:pathData="M46.5,71.5 H61.5 A2.5,2.5 0 0,1 64,74 V74 A2.5,2.5 0 0,1 61.5,76.5 H46.5 A2.5,2.5 0 0,1 44,74 V74 A2.5,2.5 0 0,1 46.5,71.5 Z" />
+</vector>

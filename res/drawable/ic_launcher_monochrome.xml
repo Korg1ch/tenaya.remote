@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Single evenOdd compound path so Android 13+ Material You themed icons cut out crisp transparent details instead of flattening to a solid rectangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M45,26 H63 A10,10 0 0,1 73,36 V72 A10,10 0 0,1 63,82 H45 A10,10 0 0,1 35,72 V36 A10,10 0 0,1 45,26 Z M46,32 H62 A6,6 0 0,1 68,38 V49 A6,6 0 0,1 62,55 H46 A6,6 0 0,1 40,49 V38 A6,6 0 0,1 46,32 Z M54,43.5 m-3.5,0 a3.5,3.5 0,1 1,7 0 a3.5,3.5 0,1 1,-7 0 M45,63.5 m-3.2,0 a3.2,3.2 0,1 1,6.4 0 a3.2,3.2 0,1 1,-6.4 0 M63,63.5 m-3.2,0 a3.2,3.2 0,1 1,6.4 0 a3.2,3.2 0,1 1,-6.4 0 M46.5,71.5 H61.5 A2.5,2.5 0 0,1 64,74 A2.5,2.5 0 0,1 61.5,76.5 H46.5 A2.5,2.5 0 0,1 44,74 A2.5,2.5 0 0,1 46.5,71.5 Z" />
+</vector>
