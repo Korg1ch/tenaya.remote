@@ -1,9 +1,9 @@
-Tenaya Remote is a fast, ultra-lightweight (~186 KB), zero-dependency open-source remote control for Android TV devices with zero trackers and zero telemetry.
+Tenaya Remote is a fast, ultra-lightweight (~226 KB), zero-dependency open-source remote control for Android TV devices with zero trackers and zero telemetry.
 
 Features:
 - Pure Android TV Remote Protocol v2 (_androidtvremote2._tcp): LAN mDNS auto-discovery with API 34+ IPv4 preference, hardware-stable device identity (survives DHCP IP changes), mTLS RSA-2048 pairing, TOFU certificate pinning, and Wake-on-LAN.
 - Material 3 Expressive UI: dynamic Auto / Light / Dark Material You colors (Android 12+), spring-driven shape-morphing buttons, smooth sheet and keyboard transitions, procedural Canvas icons, and Keep Screen On option.
-- 360° inertial swipe touchpad (5-step sensitivity, 5-step fling tail, two-finger Back & fast scroll, tap pulse ring) and switchable 8-way analog D-pad.
+- 360° inertial swipe touchpad (5-step sensitivity, 5-step fling tail, clean single-finger ergonomics), switchable 8-way analog D-pad with instant native OK hold, and 6-finger digital gamepad.
 - Zero-allocation 3-tier adaptive tactile choreography engine scaling across LRA primitives, amplitude waveforms, and legacy ERM motors, with a 10-step perceptual strength slider, long-press anticipation, and physical volume wall-bump feedback.
 - Zero-latency live keyboard (full Unicode / Cyrillic) with 1-tap Clipboard Paste button and multilingual voice input (Phone STT or Native TV Assistant PCM streaming).
 - Full Android OS integration: compact 4×2 Material You D-Pad Home Screen widget with per-widget TV switcher, Android Device Controls (API 30+), Quick Settings Tile, optional Lock-Screen Media Notification, Share-to-TV, App Shortcuts, and zero-UI NFC / Tasker automation (tenaya://cmd).
