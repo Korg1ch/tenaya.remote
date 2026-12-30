@@ -1,0 +1,5 @@
+- Built-in GitHub Releases updater: daily background check (highlights Settings in secondary accent when available), cached APK download with Unknown Sources redirect, and automatic cache cleanup after install.
+- Pairing overhaul: fixed race where successful pairing never dismissed the PIN dialog or fired onPaired, added auto-focus/hex filter and automatic submit on the 6th PIN digit.
+- Touchpad & OK overhaul: removed two-finger gestures and click ripple ring, delegated D-pad OK hold timing directly to Android TV (zero artificial lag), and cut touchpad long-press threshold to 150ms.
+- Upgraded 3-tier haptic engine: 3-phase mechanical dome clicks, inertial click-wheel encoder modulation on fast swipes, tactile parking detent at fling end, and 5-step volume scale markers.
+- Material 3 Expressive segmented settings with spring-morphed switches, ergonomic portrait gamepad layout, queued command dispatch, hardened tenaya:// deep-links, and IPTOS_LOWDELAY socket tuning.
