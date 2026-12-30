@@ -35,7 +35,7 @@ public final class HapticHelper {
     private static final int TIER_ERM_LEGACY = 0;
     private static final int TIER_AMP_WAVE = 1;
     private static final int TIER_LRA_PRIM = 2;
-    private static final int SWIPE_BUCKETS = 6;
+    private static final int SWIPE_BUCKETS = 8;
     private static final int VOL_REPEAT_BUCKETS = 9;
     private static final int MSG_DISCRETE = 1;
     private static final int MSG_CONT = 2;
@@ -61,6 +61,8 @@ public final class HapticHelper {
     private boolean on = true;
     private int level = DEFAULT_LEVEL;
     private long lastContinuousMs = 0L;
+    private long lastSwipeMs = 0L;
+    private int swipeStreak = 0;
 
     // Pre-baked API 26+ VibrationEffect cache (rebuilt only on init & setLevel)
     private VibrationEffect fxTouchContact;
@@ -100,10 +102,16 @@ public final class HapticHelper {
 
     private final VibrationEffect[] fxSwipeH = new VibrationEffect[SWIPE_BUCKETS];
     private final VibrationEffect[] fxSwipeV = new VibrationEffect[SWIPE_BUCKETS];
+    private final VibrationEffect[] fxSwipeCrisp = new VibrationEffect[SWIPE_BUCKETS];
+    private final VibrationEffect[] fxSwipeCrispAlt = new VibrationEffect[SWIPE_BUCKETS];
     private final VibrationEffect[] fxFling = new VibrationEffect[SWIPE_BUCKETS];
     private final VibrationEffect[] fxVolUp = new VibrationEffect[VOL_REPEAT_BUCKETS];
     private final VibrationEffect[] fxVolDown = new VibrationEffect[VOL_REPEAT_BUCKETS];
     private final VibrationEffect[] fxSliderStep = new VibrationEffect[LEVELS];
+    private VibrationEffect fxSwipeBreakout;
+    private VibrationEffect fxFlingFinal;
+    private VibrationEffect fxVolAccentUp;
+    private VibrationEffect fxVolAccentDown;
 
     @SuppressWarnings("deprecation")
     public HapticHelper(Context ctx) {
@@ -314,12 +322,19 @@ public final class HapticHelper {
         fxClick = buildClick();
         fxHeavy = buildHeavy();
 
+        fxSwipeBreakout = buildSwipeBreakout();
+        fxFlingFinal = buildFlingFinal();
+        fxVolAccentUp = buildVolAccent(true);
+        fxVolAccentDown = buildVolAccent(false);
+
         for (int i = 0; i < SWIPE_BUCKETS; i++) {
-            float intensity = 0.28f + (0.62f * i / (SWIPE_BUCKETS - 1));
+            float intensity = 0.24f + (0.68f * i / (SWIPE_BUCKETS - 1));
             fxSwipeH[i] = buildNavSwipe(false, intensity);
             fxSwipeV[i] = buildNavSwipe(true, intensity);
+            fxSwipeCrisp[i] = buildCrispEncoder(intensity, false);
+            fxSwipeCrispAlt[i] = buildCrispEncoder(intensity, true);
             float p = (float) i / (SWIPE_BUCKETS - 1);
-            float flingScale = (i == 0) ? 0.16f : (0.20f + 0.44f * (float) Math.pow(p, 1.35));
+            float flingScale = (i == 0) ? 0.16f : (0.19f + 0.48f * (float) Math.pow(p, 1.40));
             fxFling[i] = buildFlingBucket(flingScale, i == 0);
         }
         for (int r = 0; r < VOL_REPEAT_BUCKETS; r++) {
@@ -339,6 +354,14 @@ public final class HapticHelper {
         return VibrationEffect.startComposition()
                 .addPrimitive(p1, pScale(s1))
                 .addPrimitive(p2, pScale(s2), delayMs)
+                .compose();
+    }
+
+    private VibrationEffect comp3(int p1, float s1, int p2, float s2, int d2, int p3, float s3, int d3) {
+        return VibrationEffect.startComposition()
+                .addPrimitive(p1, pScale(s1))
+                .addPrimitive(p2, pScale(s2), d2)
+                .addPrimitive(p3, pScale(s3), d3)
                 .compose();
     }
 
@@ -388,21 +411,35 @@ public final class HapticHelper {
     }
 
     private VibrationEffect buildOkForceClick() {
+        // 3-phase mechanical dome switch: pre-tension -> crisp collapse -> micro membrane rebound
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasLowTick && hasClick && hasTick) {
+            return comp3(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.30f,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK, 0.92f, 7,
+                    VibrationEffect.Composition.PRIMITIVE_TICK, 0.24f, 18);
+        }
         if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasThud && hasClick) {
-            return comp2(VibrationEffect.Composition.PRIMITIVE_THUD, 0.46f,
-                    VibrationEffect.Composition.PRIMITIVE_CLICK, 0.90f, 11);
+            return comp2(VibrationEffect.Composition.PRIMITIVE_THUD, 0.44f,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK, 0.92f, 9);
         }
         if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 30 && hasClick) {
             return hasTick
-                    ? comp2(VibrationEffect.Composition.PRIMITIVE_TICK, 0.38f,
-                    VibrationEffect.Composition.PRIMITIVE_CLICK, 0.90f, 11)
+                    ? comp2(VibrationEffect.Composition.PRIMITIVE_TICK, 0.36f,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK, 0.92f, 9)
                     : comp1(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.88f);
         }
-        return hasAmp ? wave(new long[]{0, 7, 9, 10}, new int[]{0, aScale(145), 0, aScale(250)}) : ermOne(14);
+        return hasAmp
+                ? wave(new long[]{0, 4, 5, 9, 10, 5},
+                new int[]{0, aScale(95), 0, aScale(245), 0, aScale(72)})
+                : ermOne(14);
     }
 
     private VibrationEffect buildForceDeepPress() {
         if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasThud) {
+            if (hasQuickRise && hasLowTick) {
+                return comp3(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.48f,
+                        VibrationEffect.Composition.PRIMITIVE_THUD, 0.96f, 10,
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.34f, 24);
+            }
             if (hasQuickRise) return comp2(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.54f,
                     VibrationEffect.Composition.PRIMITIVE_THUD, 0.96f, 12);
             if (hasClick) return comp2(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.60f,
@@ -416,8 +453,56 @@ public final class HapticHelper {
                     : comp1(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f);
         }
         return hasAmp
-                ? wave(new long[]{0, 10, 10, 14}, new int[]{0, aScale(110), aScale(180), aScale(255)})
+                ? wave(new long[]{0, 8, 8, 13, 12, 6},
+                new int[]{0, aScale(105), aScale(175), aScale(255), 0, aScale(88)})
                 : ermW(0, ermMs(13), 46, ermMs(20));
+    }
+
+    private VibrationEffect buildSwipeBreakout() {
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasLowTick && hasTick) {
+            return comp2(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.40f,
+                    VibrationEffect.Composition.PRIMITIVE_TICK, 0.56f, 8);
+        }
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 30 && hasTick) {
+            return comp1(VibrationEffect.Composition.PRIMITIVE_TICK, 0.54f);
+        }
+        return hasAmp
+                ? wave(new long[]{0, 5, 7, 6}, new int[]{0, aScale(110), 0, aScale(165)})
+                : ermOne(11);
+    }
+
+    private VibrationEffect buildCrispEncoder(float intensity, boolean altPhase) {
+        // High-frequency mechanical click-wheel feel with alternating micro-groove modulation
+        float w = Math.min(0.86f, intensity * (altPhase ? 0.72f : 0.86f));
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 30 && hasTick) {
+            return comp1(VibrationEffect.Composition.PRIMITIVE_TICK, w);
+        }
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasLowTick) {
+            return comp1(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, w * 0.90f);
+        }
+        return hasAmp ? oneShot(5L, (int) (75 + w * 115)) : ermOne(9);
+    }
+
+    private VibrationEffect buildFlingFinal() {
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasLowTick && hasTick) {
+            return comp2(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.22f,
+                    VibrationEffect.Composition.PRIMITIVE_TICK, 0.14f, 14);
+        }
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 30 && hasTick) {
+            return comp1(VibrationEffect.Composition.PRIMITIVE_TICK, 0.16f);
+        }
+        return hasAmp ? oneShot(5L, 62) : null;
+    }
+
+    private VibrationEffect buildVolAccent(boolean up) {
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasLowTick && hasTick) {
+            return up
+                    ? comp2(VibrationEffect.Composition.PRIMITIVE_TICK, 0.70f,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK, 0.42f, 10)
+                    : comp2(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.62f,
+                    VibrationEffect.Composition.PRIMITIVE_THUD, 0.34f, 12);
+        }
+        return buildVolStep(up, 4);
     }
 
     private VibrationEffect buildNavSwipe(boolean vertical, float intensity) {
@@ -446,6 +531,11 @@ public final class HapticHelper {
 
     private VibrationEffect buildBackStep() {
         if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 30) {
+            if (Build.VERSION.SDK_INT >= 31 && hasTick && hasQuickFall && hasLowTick) {
+                return comp3(VibrationEffect.Composition.PRIMITIVE_TICK, 0.64f,
+                        VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.56f, 9,
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.26f, 22);
+            }
             if (hasQuickFall) return comp1(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.68f);
             if (Build.VERSION.SDK_INT >= 31 && hasTick && hasLowTick) {
                 return comp2(VibrationEffect.Composition.PRIMITIVE_TICK, 0.66f,
@@ -454,11 +544,17 @@ public final class HapticHelper {
             if (hasClick) return comp1(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.68f);
         }
         return hasAmp
-                ? wave(new long[]{0, 9, 20, 8}, new int[]{0, aScale(210), 0, aScale(100)})
+                ? wave(new long[]{0, 8, 12, 8, 14, 6},
+                new int[]{0, aScale(210), 0, aScale(135), 0, aScale(65)})
                 : ermW(0, ermMs(13), 42, ermMs(10));
     }
 
     private VibrationEffect buildHomeAnchor() {
+        if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasThud && hasClick && hasLowTick) {
+            return comp3(VibrationEffect.Composition.PRIMITIVE_THUD, 0.68f,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK, 0.84f, 12,
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.28f, 25);
+        }
         if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 31 && hasThud && hasClick) {
             return comp2(VibrationEffect.Composition.PRIMITIVE_THUD, 0.70f,
                     VibrationEffect.Composition.PRIMITIVE_CLICK, 0.76f, 14);
@@ -466,7 +562,10 @@ public final class HapticHelper {
         if (tier == TIER_LRA_PRIM && Build.VERSION.SDK_INT >= 30 && hasClick) {
             return comp1(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.86f);
         }
-        return hasAmp ? wave(new long[]{0, 12, 12, 9}, new int[]{0, aScale(200), 0, aScale(235)}) : ermOne(16);
+        return hasAmp
+                ? wave(new long[]{0, 11, 10, 9, 12, 6},
+                new int[]{0, aScale(200), 0, aScale(238), 0, aScale(78)})
+                : ermOne(16);
     }
 
     private VibrationEffect buildVoiceAwake() {
@@ -786,17 +885,35 @@ public final class HapticHelper {
 
     public void navSwipe(boolean vertical, float intensity) {
         if (!ready() || !allowContinuous()) return;
-        float norm = Math.max(0f, Math.min(1f, (intensity - 0.28f) / 0.62f));
+        long now = SystemClock.uptimeMillis();
+        long dt = now - lastSwipeMs;
+        lastSwipeMs = now;
+        if (dt > 240L) {
+            swipeStreak = 0;
+            emitContinuous(fxSwipeBreakout, 11);
+            return;
+        }
+        swipeStreak = Math.min(32, swipeStreak + 1);
+        float norm = Math.max(0f, Math.min(1f, (intensity - 0.24f) / 0.68f));
         int idx = Math.round(norm * (SWIPE_BUCKETS - 1));
-        emitContinuous(vertical ? fxSwipeV[idx] : fxSwipeH[idx], vertical ? 12 : 10);
+        if (dt < 85L && swipeStreak >= 2) {
+            boolean alt = (swipeStreak & 1) == 1;
+            emitContinuous(alt ? fxSwipeCrispAlt[idx] : fxSwipeCrisp[idx], 9);
+        } else {
+            emitContinuous(vertical ? fxSwipeV[idx] : fxSwipeH[idx], vertical ? 12 : 10);
+        }
     }
 
     public void flingTick(float progressRemaining, boolean isFinalTick) {
         if (!ready()) return;
-        if (!isFinalTick && !allowContinuous()) return;
-        int idx = isFinalTick ? 0 : Math.max(1, Math.min(SWIPE_BUCKETS - 1,
+        if (isFinalTick) {
+            emitContinuous(fxFlingFinal, 0);
+            return;
+        }
+        if (!allowContinuous()) return;
+        int idx = Math.max(1, Math.min(SWIPE_BUCKETS - 1,
                 Math.round(Math.max(0f, Math.min(1f, progressRemaining)) * (SWIPE_BUCKETS - 1))));
-        emitContinuous(fxFling[idx], isFinalTick ? 0 : 10);
+        emitContinuous(fxFling[idx], 10);
     }
 
     public void stickGate(float magnitude) {
@@ -809,6 +926,10 @@ public final class HapticHelper {
     public void volumeStep(boolean up, int repeatCount) {
         if (!ready()) return;
         if (repeatCount > 0 && !allowContinuous()) return;
+        if (repeatCount == 4 || repeatCount == 8) {
+            emitContinuous(up ? fxVolAccentUp : fxVolAccentDown, 13);
+            return;
+        }
         int r = Math.max(0, Math.min(VOL_REPEAT_BUCKETS - 1, repeatCount));
         if (repeatCount > 0) emitContinuous(up ? fxVolUp[r] : fxVolDown[r], up ? 12 : 10);
         else emitCached(up ? fxVolUp[r] : fxVolDown[r], up ? 12 : 10);

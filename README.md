@@ -11,14 +11,12 @@ Remote control for Android TV and Google TV over local Wi-Fi. Speaks the standar
 [![Android](https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=flat-square&labelColor=1D1B20)](https://github.com/Korg1ch/tenaya.remote/releases/latest)
 [![License](https://img.shields.io/badge/license-GPL--3.0-CCC2DC?style=flat-square&labelColor=1D1B20)](LICENSE)
 
-<!-- Screenshots (uncomment once PNGs are placed in docs/media/)
 <p align="center">
   <img src="docs/media/touchpad.png" width="23%" alt="Touchpad" />
   <img src="docs/media/keyboard.png" width="23%" alt="Live keyboard" />
   <img src="docs/media/gamepad.png" width="23%" alt="Gamepad mode" />
   <img src="docs/media/settings.png" width="23%" alt="Settings" />
 </p>
--->
 
 ## Download & Install
 
@@ -36,12 +34,12 @@ New to GitHub?
 
 ## What it focuses on
 
-- **Real inertial touchpad control**: not a stiff grid of arrows — a fluid 360° glass-like swipe surface with flick inertia, adjustable sensitivity, elastic touch aura, two-finger Back, and two-finger fast scroll. Switch to an 8-way D-pad or a 6-finger digital gamepad whenever you want.
-- **Ridiculously tiny & fast**: ~200 KB APK (smaller than a single phone photo), ~1.2 MB Java heap, ~350 ms cold start, **0 external dependencies**. No Gradle, no AndroidX, no Compose, no Protobuf runtime — just plain Java 8 directly on top of `android.jar`.
-- **Tuned hardware haptics**: 3-tier vibration engine (LRA primitives on API 30+, sculpted waveforms on API 26+, crisp ERM pulses on older phones) running off the UI thread with a 10-step strength slider and distinct physical signatures for every button.
+- **Real inertial touchpad control**: not a stiff grid of arrows — a fluid 360° glass-like swipe surface with flick inertia, adjustable sensitivity, elastic touch aura, and instant zero-lag OK hold delegation. Switch to an 8-way D-pad or a 6-finger digital gamepad whenever you want.
+- **Ridiculously tiny & fast**: ~226 KB APK (smaller than a single phone photo), ~1.2 MB Java heap, ~350 ms cold start, **0 external dependencies**. No Gradle, no AndroidX, no Compose, no Protobuf runtime — just plain Java 8 directly on top of `android.jar`.
+- **Procedural hardware haptics**: 3-tier vibration engine (3-phase LRA mechanical dome clicks, inertial click-wheel encoder modulation on fast swipes, tactile parking detent at fling end, and 5-step volume markers) running off the UI thread with a 10-step strength slider.
 - **Zero-latency live keyboard & voice**: streams keystrokes to the TV as you type (Unicode, Cyrillic, swipe-typing, 1-tap clipboard paste), plus phone speech-to-text or native TV Assistant PCM voice streaming.
-- **Deep Android integration**: 4×2 Material You home widget with per-widget TV switcher, Quick Settings tile, Android Device Controls (Power, Play/Pause, Volume slider), optional lock-screen media remote, Share-to-TV (URLs & text), and `tenaya://` / Broadcast automation for Tasker and NFC tags.
-- **Adaptive Material 3 & zero junk**: wallpaper dynamic colors (Auto / Light / Dark), two-pane layouts for tablets/foldables/landscape, TalkBack accessibility, zero accounts, zero ads, zero trackers.
+- **Deep Android integration & built-in updater**: 4×2 Material You home widget with per-widget TV switcher, Quick Settings tile, Android Device Controls (Power, Play/Pause, Volume slider), optional lock-screen media remote, Share-to-TV (URLs & text), `tenaya://` / Broadcast automation, and a daily GitHub Releases updater with cached APK installs.
+- **Adaptive Material 3 Expressive & zero junk**: wallpaper dynamic colors (Auto / Light / Dark), M3 segmented settings with spring-morphed switches, two-pane layouts for tablets/foldables/landscape, TalkBack accessibility, zero accounts, zero ads, zero trackers.
 
 ## FAQ
 
@@ -87,9 +85,9 @@ For the full engineering breakdown (what, why, and how every subsystem was built
 
 | Control / Gesture | TV Action |
 |---|---|
-| Touchpad tap / long-press | `OK` / hold `OK` (context menu) |
+| Touchpad tap / long-press | `OK` / hold `OK` (context menu, 150ms threshold) |
 | Touchpad swipe / flick | 360° D-pad navigation with inertia tail |
-| Two-finger tap / swipe | `Back` / fast scroll (`1.75x`) |
+| D-pad center press / hold | Direct `OK` down/up (native TV hold timing) |
 | Menu / Back / Home | `KEYCODE_MENU` / `KEYCODE_BACK` / `KEYCODE_HOME` |
 | Mic tap / hold | Voice input (`RU` / `Auto` / `EN` or TV PCM) / open live keyboard |
 | Prev / Play-Pause / Next | Media transport (hold Prev/Next to rewind/fast-forward) |

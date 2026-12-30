@@ -530,10 +530,9 @@ public final class AtvRemoteClient {
                         ? certs.pinServerCert(deviceId, host, srvCert) : null;
                 clearPairAndCloseAsync();
 
+                if (!isCurrent(gen)) return;
                 if (listener != null) {
-                    ui.post(() -> {
-                        if (isCurrent(gen)) listener.onPaired(deviceId, name, host, fp);
-                    });
+                    ui.post(() -> listener.onPaired(deviceId, name, host, fp));
                 }
 
                 connect(deviceId, name, host, remotePort);
@@ -744,6 +743,7 @@ public final class AtvRemoteClient {
         Socket raw = new Socket();
         bindToWifiIfLocal(raw, host);
         raw.setTcpNoDelay(true);
+        try { raw.setTrafficClass(0x10); } catch (Throwable ignored) {}
         raw.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
         SSLSocket ssl = (SSLSocket) ctx.getSocketFactory().createSocket(raw, host, port, true);
         ssl.setTcpNoDelay(true);

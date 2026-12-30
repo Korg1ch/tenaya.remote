@@ -1,6 +1,7 @@
-- Fixed TV standby detection (Protobuf3 RemoteStart) so the Power icon accurately reflects sleep state.
-- Separated Bluetooth ID (mDNS bt=) from Wake-on-LAN MAC so magic packets only target real LAN/Wi-Fi MACs.
-- Improved WoL UX: 30s wake grace window, single non-stacking toast, clearer Wi-Fi error message, and "Cancel connection" menu item.
-- Fixed bottom-sheet gestures: full slide-up entrance, swipe-down from anywhere on Device Picker, upward flick snap-back, and live TV list updates while open.
-- Improved reliability & accessibility: goAsync() for background commands, debounced network/VPN watcher, TalkBack click support on all controls, live Device Controls updates, and fixed MediaSession multi-TV switching.
-- Hardened haptics (off-UI HandlerThread with coalescing, adaptive primitive durations, clean partial-LRA fallbacks) while preserving the exact tactile feel.
+- Built-in GitHub Releases updater: daily background check (highlights Settings in secondary accent when available), cached APK download with Unknown Sources redirect, and automatic cache cleanup after install.
+- Pairing overhaul: fixed race where successful pairing never dismissed the PIN dialog or fired onPaired, added auto-focus/hex filter and automatic submit on the 6th PIN digit.
+- Touchpad & OK overhaul: removed two-finger gestures and click ripple ring, delegated D-pad OK hold timing directly to Android TV (zero artificial lag), and cut touchpad long-press threshold to 150ms.
+- Upgraded 3-tier haptic engine: 3-phase mechanical dome clicks, inertial click-wheel encoder modulation on fast swipes, tactile parking detent at fling end, and 5-step volume scale markers.
+- Hardened command dispatch & security: queued pending commands in RemoteActionDispatcher (no more dropped bursts or hanging goAsync), and restricted public tenaya:// deep-links to http(s) URLs without raw keycode injection.
+- Fixed TV standby detection (Protobuf3 RemoteStart), separated mDNS Bluetooth ID from WoL MAC, and improved WoL UX & bottom-sheet gestures.
+- Improved reliability & accessibility: goAsync() background commands, debounced network/VPN watcher, TalkBack support, live Device Controls, and multi-TV MediaSession switching.

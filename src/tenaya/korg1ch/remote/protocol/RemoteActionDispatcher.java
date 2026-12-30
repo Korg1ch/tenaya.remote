@@ -7,6 +7,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -31,29 +33,41 @@ public final class RemoteActionDispatcher {
 
     private AtvCertManager certs;
     private AtvRemoteClient client;
+    private DiscoveryManager discoveryCache;
     private String connectedDeviceId;
     private String connectedHost;
     private boolean tvAwake = true;
     private boolean tvMuted = false;
     private int tvVolume = 8;
     private int tvMaxVolume = 15;
-    private Runnable pendingAction;
-    private Runnable pendingDone;
+    private static final int MAX_PENDING_OPS = 8;
+
+    private static final class PendingOp {
+        final ClientAction action;
+        final Runnable onComplete;
+        PendingOp(ClientAction action, Runnable onComplete) {
+            this.action = action;
+            this.onComplete = onComplete;
+        }
+    }
+
+    private final ArrayDeque<PendingOp> pendingQueue = new ArrayDeque<>();
     private final CopyOnWriteArrayList<VolumeCallback> stateCallbacks = new CopyOnWriteArrayList<>();
 
     private final Runnable idleCloseTask = new Runnable() {
         @Override
         public void run() {
-            Runnable done;
+            List<Runnable> dones = new ArrayList<>();
             synchronized (lock) {
-                pendingAction = null;
-                done = pendingDone;
-                pendingDone = null;
+                while (!pendingQueue.isEmpty()) {
+                    PendingOp op = pendingQueue.poll();
+                    if (op != null && op.onComplete != null) dones.add(op.onComplete);
+                }
                 if (client != null) {
                     client.disconnect();
                 }
             }
-            if (done != null) done.run();
+            for (Runnable r : dones) r.run();
         }
     };
 
@@ -250,7 +264,7 @@ public final class RemoteActionDispatcher {
 
     private void sendWhenReady(final DiscoveryManager.Device target, final ClientAction action, final Runnable onComplete) {
         main.removeCallbacks(idleCloseTask);
-        Runnable prevDone = null;
+        List<Runnable> droppedDones = null;
         synchronized (lock) {
             if (!ensureClientLocked()) {
                 if (onComplete != null) onComplete.run();
@@ -262,19 +276,46 @@ public final class RemoteActionDispatcher {
                 if (onComplete != null) main.postDelayed(onComplete, 120L);
                 return;
             }
-            prevDone = pendingDone;
+            boolean switchingDevice = (connectedDeviceId != null && !target.id.equals(connectedDeviceId));
+            if (switchingDevice && !pendingQueue.isEmpty()) {
+                droppedDones = new ArrayList<>();
+                while (!pendingQueue.isEmpty()) {
+                    PendingOp old = pendingQueue.poll();
+                    if (old != null && old.onComplete != null) droppedDones.add(old.onComplete);
+                }
+            }
+            while (pendingQueue.size() >= MAX_PENDING_OPS) {
+                PendingOp old = pendingQueue.poll();
+                if (old != null && old.onComplete != null) {
+                    if (droppedDones == null) droppedDones = new ArrayList<>();
+                    droppedDones.add(old.onComplete);
+                }
+            }
+            boolean alreadyConnecting = !switchingDevice
+                    && target.id.equals(connectedDeviceId)
+                    && client.getState() == AtvRemoteClient.State.CONNECTING;
             connectedDeviceId = target.id;
             connectedHost = target.host;
-            pendingAction = () -> {
-                if (client != null && client.isConnected()) {
-                    action.run(client);
-                }
-            };
-            pendingDone = onComplete;
-            client.connect(target.id, target.name, target.host, target.port);
+            pendingQueue.addLast(new PendingOp(action, onComplete));
+            if (!alreadyConnecting) {
+                client.connect(target.id, target.name, target.host, target.port);
+            }
             main.postDelayed(idleCloseTask, IDLE_CLOSE_MS + 4000L);
         }
-        if (prevDone != null) prevDone.run();
+        if (droppedDones != null) {
+            for (Runnable r : droppedDones) r.run();
+        }
+    }
+
+    private void drainPendingWithError() {
+        List<Runnable> dones = new ArrayList<>();
+        synchronized (lock) {
+            while (!pendingQueue.isEmpty()) {
+                PendingOp op = pendingQueue.poll();
+                if (op != null && op.onComplete != null) dones.add(op.onComplete);
+            }
+        }
+        for (Runnable r : dones) r.run();
     }
 
     private boolean ensureClientLocked() {
@@ -287,29 +328,31 @@ public final class RemoteActionDispatcher {
                 @Override
                 public void onState(AtvRemoteClient.State state, String host, String label) {
                     if (state == AtvRemoteClient.State.CONNECTED) {
-                        Runnable toRun;
-                        Runnable done;
+                        List<PendingOp> batch = new ArrayList<>();
+                        AtvRemoteClient c;
                         synchronized (lock) {
-                            toRun = pendingAction;
-                            pendingAction = null;
-                            done = pendingDone;
-                            pendingDone = null;
+                            c = client;
+                            while (!pendingQueue.isEmpty()) {
+                                batch.add(pendingQueue.poll());
+                            }
                         }
-                        if (toRun != null) toRun.run();
-                        if (done != null) main.postDelayed(done, 120L);
+                        if (c != null && c.isConnected()) {
+                            for (PendingOp op : batch) {
+                                try { op.action.run(c); } catch (Throwable ignored) {}
+                                if (op.onComplete != null) main.postDelayed(op.onComplete, 120L);
+                            }
+                        } else {
+                            for (PendingOp op : batch) {
+                                if (op.onComplete != null) op.onComplete.run();
+                            }
+                        }
                         notifyStateCallbacks(true);
                         main.removeCallbacks(idleCloseTask);
                         main.postDelayed(idleCloseTask, IDLE_CLOSE_MS);
                     } else if (state == AtvRemoteClient.State.PAIRING) {
                         // Headless dispatcher cannot show PIN dialog; abort cleanly
-                        Runnable done;
-                        synchronized (lock) {
-                            pendingAction = null;
-                            done = pendingDone;
-                            pendingDone = null;
-                        }
+                        drainPendingWithError();
                         client.disconnect();
-                        if (done != null) done.run();
                     }
                 }
 
@@ -317,13 +360,7 @@ public final class RemoteActionDispatcher {
                 @Override public void onPaired(String id, String name, String host, String fp) {}
                 @Override
                 public void onError(int errorCode, String host, String detail) {
-                    Runnable done;
-                    synchronized (lock) {
-                        pendingAction = null;
-                        done = pendingDone;
-                        pendingDone = null;
-                    }
-                    if (done != null) done.run();
+                    drainPendingWithError();
                 }
                 @Override public void onImeUpdate(String t, int s, int e, String l, boolean sh, boolean fc) {}
 
@@ -343,7 +380,12 @@ public final class RemoteActionDispatcher {
     }
 
     public DiscoveryManager.Device resolveTarget(String deviceIdOrHost) {
-        DiscoveryManager dm = new DiscoveryManager(appCtx, null);
+        if (discoveryCache == null) {
+            synchronized (lock) {
+                if (discoveryCache == null) discoveryCache = new DiscoveryManager(appCtx, null);
+            }
+        }
+        DiscoveryManager dm = discoveryCache;
         if (deviceIdOrHost != null && !deviceIdOrHost.trim().isEmpty()) {
             DiscoveryManager.Device byId = dm.findById(deviceIdOrHost);
             if (byId != null) return byId;

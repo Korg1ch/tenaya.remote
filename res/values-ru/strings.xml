@@ -88,9 +88,18 @@
     <string name="cd_media_prev">Предыдущий трек. Удерживайте для перемотки назад</string>
     <string name="cd_media_play">Воспроизведение или пауза</string>
     <string name="cd_media_next">Следующий трек. Удерживайте для перемотки вперёд</string>
-    <string name="cd_touchpad">Тачпад навигации. Проведите для перемещения, нажмите для выбора, тап двумя пальцами — Назад</string>
+    <string name="cd_touchpad">Тачпад навигации. Проведите для перемещения, нажмите для выбора</string>
     <string name="cd_dpad">Восьмипозиционная крестовина. Нажмите в центр для выбора</string>
     <string name="cd_gamepad">Цифровой геймпад. Крестовина слева, кнопки A B X Y справа, курки сверху</string>
     <string name="a11y_connected">Подключено к %s</string>
     <string name="a11y_disconnected">Отключено от ТВ</string>
+    <string name="settings_updates">Обновления</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверка…</string>
+    <string name="update_download">Скачать v%s</string>
+    <string name="update_downloading">Загрузка %d%%</string>
+    <string name="update_install">Установить v%s</string>
+    <string name="update_none">Обновлений нет</string>
+    <string name="update_err">Не удалось проверить обновления</string>
+    <string name="update_allow_unknown">Разрешите установку из этого источника</string>
 </resources>

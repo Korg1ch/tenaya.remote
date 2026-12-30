@@ -65,6 +65,7 @@ import tenaya.korg1ch.remote.ui.DynamicTheme;
 import tenaya.korg1ch.remote.ui.GamepadView;
 import tenaya.korg1ch.remote.ui.LiveRemoteEditText;
 import tenaya.korg1ch.remote.ui.M3SliderView;
+import tenaya.korg1ch.remote.ui.M3SwitchView;
 import tenaya.korg1ch.remote.ui.TouchpadView;
 import tenaya.korg1ch.remote.ui.UiDrawables;
 import tenaya.korg1ch.remote.ui.VectorIcons;
@@ -87,6 +88,7 @@ public final class MainActivity extends Activity implements
     private static final String ACTION_KEYBOARD = "tenaya.korg1ch.remote.ACTION_KEYBOARD";
     private static final String ACTION_VOICE = "tenaya.korg1ch.remote.ACTION_VOICE";
     private static final String ACTION_WAKE = "tenaya.korg1ch.remote.ACTION_WAKE";
+    private static final Typeface TF_MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private static final String PREF_UI = "tv_ui_prefs";
     private static final String KEY_DPAD = "dpad_mode";
     private static final String KEY_GAMEPAD = "gamepad_mode";
@@ -185,6 +187,10 @@ public final class MainActivity extends Activity implements
     private String pendingIntentAction;
     private String pendingSharePayload;
 
+    private UpdateManager updater;
+    private GradientDrawable settingsBtnBg;
+    private VectorIcons.IconView settingsIconView;
+    private boolean pendingInstallAfterPerm = false;
     private Dialog pinDialog;
     private TextView pinPositiveBtn;
     private EditText pinInput;
@@ -249,11 +255,13 @@ public final class MainActivity extends Activity implements
             setGamepadMode(true, false);
         }
 
-        // Defer network registration & reconnect until after the first frame draws for crisp cold-start TTFF
+        // Defer network registration, reconnect & daily update check until after first frame (fast TTFF)
         rootView.post(() -> {
             registerNetworkWatcher();
             tryReconnectPreferred();
             handleIncomingIntent(getIntent());
+            updater = new UpdateManager(this);
+            updater.checkIfDue((avail, ver, err) -> updateSettingsBadge());
         });
     }
 
@@ -336,6 +344,12 @@ public final class MainActivity extends Activity implements
     protected void onResume() {
         super.onResume();
         isForeground = true;
+        if (pendingInstallAfterPerm && updater != null && updater.isCachedReady()) {
+            if (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls()) {
+                pendingInstallAfterPerm = false;
+                updater.installCachedApk(this);
+            }
+        }
         if (!userDisconnected && client.getState() == AtvRemoteClient.State.DISCONNECTED) {
             reconnectAttempts = 0;
             scheduleReconnect(150L);
@@ -382,6 +396,7 @@ public final class MainActivity extends Activity implements
         if (gamepadView != null) gamepadView.releaseAllHeld();
         voiceStreamer.stop(false);
         if (client != null) client.shutdown();
+        if (updater != null) updater.shutdown();
         if (haptic != null) haptic.release();
         if (activeToast != null) {
             try { activeToast.cancel(); } catch (Throwable ignored) {}
@@ -822,11 +837,28 @@ public final class MainActivity extends Activity implements
         return root;
     }
 
+    private void updateSettingsBadge() {
+        if (settingsBtnBg == null || settingsIconView == null || theme == null) return;
+        boolean hasUpd = (updater != null && updater.isUpdateAvailable());
+        settingsBtnBg.setColor(hasUpd ? theme.accent2 : theme.surface);
+        settingsIconView.setColor(hasUpd ? theme.onAccent2 : theme.text);
+    }
+
     private View buildTopBar() {
         FrameLayout bar = new FrameLayout(this);
 
-        View settingsBtn = makeTopCircleButton(VectorIcons.SETTINGS, this::showTouchpadSettingsSheet, null);
+        FrameLayout settingsBtn = new FrameLayout(this);
+        settingsBtnBg = roundRect(theme.surface, dp(24));
+        settingsBtn.setBackground(settingsBtnBg);
+        UiDrawables.attachExpressivePress(settingsBtn, settingsBtnBg, dp(24), dp(14), 0.90f, haptic::buttonDown);
+        settingsIconView = new VectorIcons.IconView(this, VectorIcons.SETTINGS, theme.text);
+        settingsBtn.addView(settingsIconView, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
+        settingsBtn.setOnClickListener(v -> {
+            haptic.click();
+            showTouchpadSettingsSheet();
+        });
         settingsBtn.setContentDescription(getString(R.string.cd_settings));
+        updateSettingsBadge();
         bar.addView(settingsBtn, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.START | Gravity.CENTER_VERTICAL));
 
         splitPillWrap = new LinearLayout(this);
@@ -854,7 +886,7 @@ public final class MainActivity extends Activity implements
         deviceLabel.setText(R.string.choose_tv);
         deviceLabel.setTextColor(theme.text);
         deviceLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        deviceLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        deviceLabel.setTypeface(TF_MEDIUM);
         deviceLabel.setSingleLine(true);
         deviceLabel.setEllipsize(TextUtils.TruncateAt.END);
         deviceLabel.setMaxWidth(dp(120));
@@ -933,7 +965,7 @@ public final class MainActivity extends Activity implements
         pasteTv.setText(R.string.btn_paste);
         pasteTv.setTextColor(theme.text);
         pasteTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        pasteTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pasteTv.setTypeface(TF_MEDIUM);
         pastePill.addView(pasteTv);
 
         pastePill.setOnClickListener(v -> pasteClipboardToTv());
@@ -963,7 +995,7 @@ public final class MainActivity extends Activity implements
         tv.setText(label);
         tv.setTextColor(theme.text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tv.setTypeface(TF_MEDIUM);
         pill.addView(tv);
 
         pill.setOnClickListener(v -> {
@@ -1623,6 +1655,12 @@ public final class MainActivity extends Activity implements
 
         switch (state) {
             case CONNECTED:
+                if (pinDialog != null) {
+                    dismissSafe(pinDialog);
+                    pinDialog = null;
+                    pinInput = null;
+                    pinPositiveBtn = null;
+                }
                 deviceLabel.setText(title != null ? title : getString(R.string.choose_tv));
                 break;
             case CONNECTING:
@@ -1659,7 +1697,7 @@ public final class MainActivity extends Activity implements
         titleTv.setText(getString(R.string.dlg_pin_title, name));
         titleTv.setTextColor(theme.text);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(TF_MEDIUM);
         card.addView(titleTv, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(16)));
 
         pinInput = new EditText(this);
@@ -1669,10 +1707,48 @@ public final class MainActivity extends Activity implements
         pinInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
         pinInput.setBackground(roundRect(theme.surfaceHi, dp(16)));
         pinInput.setPadding(dp(16), dp(14), dp(16), dp(14));
-        pinInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        pinInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        pinInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        pinInput.setFilters(new InputFilter[]{
+                new InputFilter.LengthFilter(6),
+                (source, start, end, dest, dstart, dend) -> {
+                    if (source == null) return null;
+                    StringBuilder sb = new StringBuilder(end - start);
+                    for (int i = start; i < end; i++) {
+                        char ch = Character.toUpperCase(source.charAt(i));
+                        if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F')) {
+                            sb.append(ch);
+                        }
+                    }
+                    return sb.toString();
+                }
+        });
         pinInput.setSingleLine(true);
         card.addView(pinInput, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(20)));
+
+        final Runnable doSubmitPin = () -> {
+            if (pinInput == null || pinPositiveBtn == null || !pinPositiveBtn.isEnabled()) return;
+            String raw = pinInput.getText().toString().trim().toUpperCase(Locale.US);
+            String clean = raw.replaceAll("[^0-9A-F]", "");
+            if (clean.length() != 6) {
+                haptic.reject();
+                showToast(R.string.err_pin_len);
+                return;
+            }
+            pinPositiveBtn.setEnabled(false);
+            pinInput.setEnabled(false);
+            client.submitPin(clean);
+        };
+
+        pinInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                if (s != null && s.length() == 6) {
+                    doSubmitPin.run();
+                }
+            }
+        });
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -1680,31 +1756,36 @@ public final class MainActivity extends Activity implements
 
         TextView cancelBtn = makeDialogButton(getString(R.string.dlg_cancel), Color.TRANSPARENT, theme.text, () -> {
             dismissSafe(pinDialog);
+            pinDialog = null;
+            pinInput = null;
+            pinPositiveBtn = null;
             client.cancelPairing();
         });
-        pinPositiveBtn = makeDialogButton(getString(R.string.dlg_pair), theme.accent, theme.onAccent, () -> {
-            String raw = pinInput.getText().toString().trim().toUpperCase(Locale.US);
-            String clean = raw.replaceAll("[^0-9A-F]", "");
-            if (clean.length() != 6) {
-                showToast(R.string.err_pin_len);
-                return;
-            }
-            pinPositiveBtn.setEnabled(false);
-            client.submitPin(clean);
-        });
+        pinPositiveBtn = makeDialogButton(getString(R.string.dlg_pair), theme.accent, theme.onAccent, doSubmitPin);
 
         actions.addView(cancelBtn, lp(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40), 0, 0, dp(8), 0));
         actions.addView(pinPositiveBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
         card.addView(actions);
 
         pinDialog = createMaterialDialog(card, false);
+        if (pinDialog.getWindow() != null) {
+            pinDialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        }
         pinDialog.show();
+        pinInput.requestFocus();
     }
 
     @Override
     public void onPaired(String deviceId, String name, String host, String certFingerprint) {
+        if (pinInput != null) {
+            try {
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(pinInput.getWindowToken(), 0);
+            } catch (Throwable ignored) {}
+        }
         dismissSafe(pinDialog);
         pinDialog = null;
+        pinInput = null;
         pinPositiveBtn = null;
         discovery.markPaired(deviceId, host, certFingerprint);
         DiscoveryManager.Device updated = discovery.findByHost(host);
@@ -1721,24 +1802,31 @@ public final class MainActivity extends Activity implements
         switch (errorCode) {
             case AtvRemoteClient.ERR_PIN_LEN:
                 if (pinPositiveBtn != null) pinPositiveBtn.setEnabled(true);
+                if (pinInput != null) { pinInput.setEnabled(true); pinInput.requestFocus(); }
+                haptic.reject();
                 showToast(R.string.err_pin_len);
                 break;
             case AtvRemoteClient.ERR_PIN_MISMATCH:
                 if (pinPositiveBtn != null) pinPositiveBtn.setEnabled(true);
-                if (pinInput != null) pinInput.setText("");
+                if (pinInput != null) { pinInput.setEnabled(true); pinInput.setText(""); pinInput.requestFocus(); }
+                haptic.reject();
                 showToast(R.string.err_pin_mismatch);
                 break;
             case AtvRemoteClient.ERR_TV_REJECTED:
                 dismissSafe(pinDialog);
+                pinDialog = null; pinInput = null; pinPositiveBtn = null;
+                haptic.reject();
                 showToast(R.string.err_tv_rejected);
                 break;
             case AtvRemoteClient.ERR_PAIR_CLOSED:
                 dismissSafe(pinDialog);
+                pinDialog = null; pinInput = null; pinPositiveBtn = null;
                 showToast(R.string.err_pair_closed);
                 break;
             case AtvRemoteClient.ERR_CONN:
             default:
                 dismissSafe(pinDialog);
+                pinDialog = null; pinInput = null; pinPositiveBtn = null;
                 if (discovery != null) discovery.markOffline(selectedDeviceId, host);
                 if (SystemClock.uptimeMillis() < wolGraceUntilMs) {
                     // TV is still waking after WoL; keep silent and let reconnectTask retry
@@ -1879,7 +1967,7 @@ public final class MainActivity extends Activity implements
         titleTv.setText(R.string.sheet_settings_title);
         titleTv.setTextColor(theme.text);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(TF_MEDIUM);
         sheet.addView(titleTv, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(20)));
 
         // 1. Swipe Sensitivity (5-step Material You discrete slider)
@@ -1911,7 +1999,7 @@ public final class MainActivity extends Activity implements
         voiceLabel.setText(R.string.label_voice_lang);
         voiceLabel.setTextColor(theme.text);
         voiceLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        voiceLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        voiceLabel.setTypeface(TF_MEDIUM);
         sheet.addView(voiceLabel, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(10)));
 
         LinearLayout segRow = new LinearLayout(this);
@@ -1924,7 +2012,7 @@ public final class MainActivity extends Activity implements
             seg.setText(segLabels[i]);
             seg.setGravity(Gravity.CENTER);
             seg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            seg.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            seg.setTypeface(TF_MEDIUM);
             segBtns[i] = seg;
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(42), 1f);
             if (i < 2) slp.rightMargin = dp(4);
@@ -1960,12 +2048,12 @@ public final class MainActivity extends Activity implements
         hapLabel.setText(R.string.label_haptic);
         hapLabel.setTextColor(theme.text);
         hapLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        hapLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        hapLabel.setTypeface(TF_MEDIUM);
         hapHead.addView(hapLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final TextView hapValTv = new TextView(this);
         hapValTv.setTextColor(theme.accent);
         hapValTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        hapValTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        hapValTv.setTypeface(TF_MEDIUM);
         hapValTv.setPadding(dp(14), dp(6), dp(14), dp(6));
         Runnable refreshHap = () -> {
             boolean en = haptic.isEnabled();
@@ -2002,7 +2090,7 @@ public final class MainActivity extends Activity implements
         themeLabel.setText(R.string.label_theme);
         themeLabel.setTextColor(theme.text);
         themeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        themeLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        themeLabel.setTypeface(TF_MEDIUM);
         sheet.addView(themeLabel, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(10)));
 
         LinearLayout themeSegRow = new LinearLayout(this);
@@ -2014,7 +2102,7 @@ public final class MainActivity extends Activity implements
             seg.setText(themeLabels[i]);
             seg.setGravity(Gravity.CENTER);
             seg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            seg.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            seg.setTypeface(TF_MEDIUM);
             themeBtns[i] = seg;
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(42), 1f);
             if (i < 2) slp.rightMargin = dp(4);
@@ -2038,8 +2126,8 @@ public final class MainActivity extends Activity implements
         }
         sheet.addView(themeSegRow, lp(ViewGroup.LayoutParams.MATCH_PARENT, dp(42), 0, 0, 0, dp(18)));
 
-        // 6. Optional Lock-Screen & Notification Shade Mini-Remote toggle
-        sheet.addView(makeSettingsToggleRow(getString(R.string.label_notif_remote), notifRemoteEnabled, next -> {
+        // 6-9. Material 3 Expressive Segmented List Group (top 22/6, mid 6/6, bottom 6/22, 2dp gap)
+        sheet.addView(makeSettingsToggleRow(getString(R.string.label_notif_remote), notifRemoteEnabled, dp(22), dp(6), next -> {
             notifRemoteEnabled = next;
             uiPrefs.edit().putBoolean(KEY_NOTIF_REMOTE, next).apply();
             if (next) {
@@ -2052,10 +2140,9 @@ public final class MainActivity extends Activity implements
             } else if (mediaNotif != null) {
                 mediaNotif.dismiss();
             }
-        }), lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(10)));
+        }), lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(2)));
 
-        // 7. Native TV Assistant Voice (ATVR v2 PCM stream) toggle
-        sheet.addView(makeSettingsToggleRow(getString(R.string.label_tv_voice_pcm), tvVoicePcmEnabled, next -> {
+        sheet.addView(makeSettingsToggleRow(getString(R.string.label_tv_voice_pcm), tvVoicePcmEnabled, dp(6), dp(6), next -> {
             tvVoicePcmEnabled = next;
             uiPrefs.edit().putBoolean(KEY_TV_VOICE_PCM, next).apply();
             if (next && Build.VERSION.SDK_INT >= 23
@@ -2063,14 +2150,126 @@ public final class MainActivity extends Activity implements
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, REQ_AUDIO_PERM);
             }
-        }), lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(10)));
+        }), lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(2)));
 
-        // 8. Keep Screen On toggle
-        sheet.addView(makeSettingsToggleRow(getString(R.string.label_keep_screen), keepScreenOn, next -> {
+        sheet.addView(makeSettingsToggleRow(getString(R.string.label_keep_screen), keepScreenOn, dp(6), dp(6), next -> {
             keepScreenOn = next;
             uiPrefs.edit().putBoolean(KEY_KEEP_SCREEN, next).apply();
             configureSystemBars();
-        }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }), lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(2)));
+
+        // 9. App Updates (bottom segment of M3 group, single-button check / download / install)
+        if (updater == null) updater = new UpdateManager(this);
+        LinearLayout updRow = new LinearLayout(this);
+        updRow.setOrientation(LinearLayout.HORIZONTAL);
+        updRow.setGravity(Gravity.CENTER_VERTICAL);
+        updRow.setPadding(dp(18), dp(12), dp(14), dp(12));
+        updRow.setBackground(roundRectRadii(theme.surfaceHi, dp(6), dp(6), dp(22), dp(22)));
+
+        LinearLayout updTextCol = new LinearLayout(this);
+        updTextCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView updTitle = new TextView(this);
+        updTitle.setText(R.string.settings_updates);
+        updTitle.setTextColor(theme.text);
+        updTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        updTitle.setTypeface(TF_MEDIUM);
+        updTextCol.addView(updTitle);
+
+        TextView updSub = new TextView(this);
+        updSub.setText("v" + updater.getCurrentVersion());
+        updSub.setTextColor(theme.muted);
+        updSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        updTextCol.addView(updSub);
+
+        updRow.addView(updTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final TextView updBtn = new TextView(this);
+        updBtn.setGravity(Gravity.CENTER);
+        updBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        updBtn.setTypeface(TF_MEDIUM);
+        updBtn.setPadding(dp(14), 0, dp(14), 0);
+        final GradientDrawable updBtnBg = roundRect(theme.surface, dp(16));
+        updBtn.setBackground(updBtnBg);
+        UiDrawables.attachPressScale(updBtn, 0.94f, haptic::buttonDown);
+
+        final Runnable refreshUpdBtn = () -> {
+            if (updater == null) return;
+            updateSettingsBadge();
+            if (updater.isCachedReady()) {
+                updBtn.setText(getString(R.string.update_install, updater.getAvailableVersion()));
+                updBtnBg.setColor(theme.accent2);
+                updBtn.setTextColor(theme.onAccent2);
+            } else if (updater.isUpdateAvailable()) {
+                updBtn.setText(getString(R.string.update_download, updater.getAvailableVersion()));
+                updBtnBg.setColor(theme.accent2);
+                updBtn.setTextColor(theme.onAccent2);
+            } else {
+                updBtn.setText(R.string.update_check);
+                updBtnBg.setColor(theme.surface);
+                updBtn.setTextColor(theme.text);
+            }
+            updBtn.setEnabled(true);
+        };
+        refreshUpdBtn.run();
+
+        updBtn.setOnClickListener(v -> {
+            if (updater == null || updater.isBusy()) return;
+            haptic.click();
+            if (updater.isCachedReady()) {
+                boolean launched = updater.installCachedApk(this);
+                if (!launched) {
+                    pendingInstallAfterPerm = true;
+                    showToast(R.string.update_allow_unknown);
+                }
+                return;
+            }
+            if (updater.isUpdateAvailable()) {
+                updBtn.setEnabled(false);
+                updBtn.setText(getString(R.string.update_downloading, 0));
+                updater.downloadUpdate(new UpdateManager.DownloadCallback() {
+                    @Override
+                    public void onProgress(int percent) {
+                        updBtn.setText(getString(R.string.update_downloading, percent));
+                    }
+
+                    @Override
+                    public void onReady() {
+                        refreshUpdBtn.run();
+                        haptic.confirm();
+                        boolean launched = updater.installCachedApk(MainActivity.this);
+                        if (!launched) {
+                            pendingInstallAfterPerm = true;
+                            showToast(R.string.update_allow_unknown);
+                        }
+                    }
+
+                    @Override
+                    public void onError() {
+                        refreshUpdBtn.run();
+                        haptic.reject();
+                        showToast(R.string.update_err);
+                    }
+                });
+                return;
+            }
+            updBtn.setEnabled(false);
+            updBtn.setText(R.string.update_checking);
+            updater.checkNow((avail, ver, err) -> {
+                refreshUpdBtn.run();
+                if (err) {
+                    haptic.reject();
+                    showToast(R.string.update_err);
+                } else if (!avail) {
+                    showToast(R.string.update_none);
+                } else {
+                    haptic.confirm();
+                }
+            });
+        });
+
+        updRow.addView(updBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        sheet.addView(updRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ScrollView sheetScroll = new ScrollView(this);
         sheetScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -2084,35 +2283,22 @@ public final class MainActivity extends Activity implements
         void onToggle(boolean enabled);
     }
 
-    private View makeSettingsToggleRow(String label, boolean initial, OnToggleChange onChange) {
+    private View makeSettingsToggleRow(String label, boolean initial, float topR, float botR, OnToggleChange onChange) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(roundRect(theme.surfaceHi, dp(22)));
-        row.setPadding(dp(18), dp(12), dp(14), dp(12));
+        row.setBackground(roundRectRadii(theme.surfaceHi, topR, topR, botR, botR));
+        row.setPadding(dp(18), dp(13), dp(14), dp(13));
 
         TextView lbl = new TextView(this);
         lbl.setText(label);
         lbl.setTextColor(theme.text);
         lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        lbl.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        lbl.setTypeface(TF_MEDIUM);
         row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        final TextView pill = new TextView(this);
-        pill.setGravity(Gravity.CENTER);
-        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        pill.setPadding(dp(14), dp(6), dp(14), dp(6));
-
-        final boolean[] state = {initial};
-        GradientDrawable pillBg = roundRect(state[0] ? theme.accent : theme.surface, dp(14));
-        pill.setBackground(pillBg);
-        Runnable refresh = () -> {
-            pill.setText(state[0] ? R.string.toggle_on : R.string.toggle_off);
-            pill.setTextColor(state[0] ? theme.onAccent : theme.muted);
-        };
-        refresh.run();
-        row.addView(pill);
+        final M3SwitchView m3Switch = new M3SwitchView(this, theme, initial);
+        row.addView(m3Switch, lp(dp(52), dp(32), dp(12), 0, 0, 0));
 
         UiDrawables.attachPressScale(row, 0.97f, haptic::buttonDown);
         row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -2121,17 +2307,14 @@ public final class MainActivity extends Activity implements
                 super.onInitializeAccessibilityNodeInfo(host, info);
                 info.setClassName("android.widget.Switch");
                 info.setCheckable(true);
-                info.setChecked(state[0]);
+                info.setChecked(m3Switch.isChecked());
             }
         });
         row.setOnClickListener(v -> {
-            int fromC = state[0] ? theme.accent : theme.surface;
-            state[0] = !state[0];
-            int toC = state[0] ? theme.accent : theme.surface;
-            haptic.toggleSwitch(state[0]);
-            UiDrawables.animateFillColor(pill, pillBg, fromC, toC, 200L);
-            refresh.run();
-            if (onChange != null) onChange.onToggle(state[0]);
+            boolean next = !m3Switch.isChecked();
+            haptic.toggleSwitch(next);
+            m3Switch.setChecked(next, true);
+            if (onChange != null) onChange.onToggle(next);
         });
         return row;
     }
@@ -2145,12 +2328,12 @@ public final class MainActivity extends Activity implements
         lbl.setText(title);
         lbl.setTextColor(theme.text);
         lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        lbl.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        lbl.setTypeface(TF_MEDIUM);
         row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         valueTv.setTextColor(theme.accent);
         valueTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        valueTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        valueTv.setTypeface(TF_MEDIUM);
         row.addView(valueTv);
         return row;
     }
@@ -2268,7 +2451,7 @@ public final class MainActivity extends Activity implements
             nameTv.setText(d.name);
             nameTv.setTextColor(fg);
             nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
-            nameTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            nameTv.setTypeface(TF_MEDIUM);
             labels.addView(nameTv);
 
             if (!isActive) {
@@ -2333,7 +2516,7 @@ public final class MainActivity extends Activity implements
         titleTv.setText(R.string.dlg_add_ip_title);
         titleTv.setTextColor(theme.text);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(TF_MEDIUM);
         card.addView(titleTv, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, dp(16)));
 
         final EditText nameEd = new EditText(this);
@@ -2398,7 +2581,7 @@ public final class MainActivity extends Activity implements
         btn.setText(label);
         btn.setTextColor(fgColor);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        btn.setTypeface(TF_MEDIUM);
         btn.setGravity(Gravity.CENTER);
         btn.setPadding(dp(20), 0, dp(20), 0);
         if (bgColor != Color.TRANSPARENT) {

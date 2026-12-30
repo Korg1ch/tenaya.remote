@@ -218,29 +218,29 @@ public final class GamepadView extends View {
             abxyCx = w - padX - dpadOuterR - dp(14f);
             abxyCy = cy;
         } else {
-            // Portrait: Shoulders row -> System row -> D-Pad (left) + ABXY (right) in ergonomic lower half
-            float shW = (w - padX * 2f - gap * 4f) * 0.23f;
-            rectL2.set(padX, padTop, padX + shW, padTop + shoulderH);
-            rectL1.set(rectL2.right + gap, padTop, rectL2.right + gap + shW, padTop + shoulderH);
-            rectR2.set(w - padX - shW, padTop, w - padX, padTop + shoulderH);
-            rectR1.set(rectR2.left - gap - shW, padTop, rectR2.left - gap, padTop + shoulderH);
+            // Portrait: ergonomic thumb-zone vertical handheld layout
+            // Shoulders sit directly above D-Pad/ABXY; SELECT/HOME/START sit cleanly below
+            float halfW = (w - padX * 2f - dp(12f)) * 0.5f;
+            dpadOuterR = Math.max(dp(58f), Math.min(halfW * 0.495f, h * 0.19f));
 
-            float sysH = dp(38f);
-            float sysY = padTop + shoulderH + dp(16f);
-            float sysW = dp(86f);
-            float homeW = dp(52f);
-            float totalSysW = sysW * 2f + homeW + gap * 2f;
-            float sx = (w - totalSysW) * 0.5f;
-            rectSelect.set(sx, sysY, sx + sysW, sysY + sysH);
-            rectHome.set(rectSelect.right + gap, sysY, rectSelect.right + gap + homeW, sysY + sysH);
-            rectStart.set(rectHome.right + gap, sysY, rectHome.right + gap + sysW, sysY + sysH);
+            float sysH = dp(40f);
+            float shGap = dp(18f);
+            float sysGap = dp(26f);
+            float totalBlockH = shoulderH + shGap + dpadOuterR * 2f + sysGap + sysH;
+            float blockTop = Math.max(padTop, (h - totalBlockH) * 0.62f);
 
-            float bodyTop = sysY + sysH + dp(16f);
-            float bodyH = Math.max(dp(180f), h - bodyTop - dp(24f));
-            float halfW = (w - padX * 2f - dp(14f)) * 0.5f;
-            dpadOuterR = Math.max(dp(52f), Math.min(halfW * 0.48f, bodyH * 0.36f));
+            // Shoulders directly above left/right thumb clusters
+            float shW = (halfW - gap) * 0.5f;
+            float shY = blockTop;
+            rectL2.set(padX, shY, padX + shW, shY + shoulderH);
+            rectL1.set(rectL2.right + gap, shY, rectL2.right + gap + shW, shY + shoulderH);
 
-            float cy = bodyTop + bodyH * 0.54f;
+            float rightStart = w - padX - halfW;
+            rectR1.set(rightStart, shY, rightStart + shW, shY + shoulderH);
+            rectR2.set(rectR1.right + gap, shY, w - padX, shY + shoulderH);
+
+            // D-Pad (left) + ABXY (right) in natural thumb reach
+            float cy = shY + shoulderH + shGap + dpadOuterR;
             dpadCx = padX + halfW * 0.5f;
             dpadCy = cy;
 
@@ -248,6 +248,16 @@ public final class GamepadView extends View {
             faceBtnR = dpadOuterR * 0.35f;
             abxyCx = w - padX - halfW * 0.5f;
             abxyCy = cy;
+
+            // SELECT / HOME / START anchored below the thumb clusters
+            float sysY = cy + dpadOuterR + sysGap;
+            float sysW = dp(92f);
+            float homeW = dp(56f);
+            float totalSysW = sysW * 2f + homeW + gap * 2f;
+            float sx = (w - totalSysW) * 0.5f;
+            rectSelect.set(sx, sysY, sx + sysW, sysY + sysH);
+            rectHome.set(rectSelect.right + gap, sysY, rectSelect.right + gap + homeW, sysY + sysH);
+            rectStart.set(rectHome.right + gap, sysY, rectHome.right + gap + sysW, sysY + sysH);
         }
 
         dpadArmW = dpadOuterR * 0.62f;

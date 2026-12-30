@@ -5,6 +5,7 @@
 -allowaccessmodification
 -repackageclasses ''
 -mergeinterfacesaggressively
+-overloadaggressively
 
 # Explicitly keep Android component entry points
 -keep public class tenaya.korg1ch.remote.MainActivity
@@ -13,6 +14,7 @@
 -keep public class tenaya.korg1ch.remote.RemoteTileService
 -keep public class tenaya.korg1ch.remote.TvControlsService
 -keep public class tenaya.korg1ch.remote.RemoteWidgetProvider
+-keep public class tenaya.korg1ch.remote.UpdateFileProvider
 
 # Keep API-34 isolated InputConnection subclass boundary safe for minSdk 21 ART verifier
 -keep class tenaya.korg1ch.remote.ui.LiveRemoteEditText$Api34RemoteInputConnection

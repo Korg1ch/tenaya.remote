@@ -88,9 +88,18 @@
     <string name="cd_media_prev">Previous track. Hold to rewind</string>
     <string name="cd_media_play">Play or pause</string>
     <string name="cd_media_next">Next track. Hold to fast forward</string>
-    <string name="cd_touchpad">Navigation touchpad. Swipe to move, tap to select, two-finger tap for Back</string>
+    <string name="cd_touchpad">Navigation touchpad. Swipe to move, tap to select</string>
     <string name="cd_dpad">8-way directional pad. Press center to select</string>
     <string name="cd_gamepad">Digital gamepad. D-pad on left, A B X Y buttons on right, shoulder triggers on top</string>
     <string name="a11y_connected">Connected to %s</string>
     <string name="a11y_disconnected">Disconnected from TV</string>
+    <string name="settings_updates">Updates</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_download">Download v%s</string>
+    <string name="update_downloading">Downloading %d%%</string>
+    <string name="update_install">Install v%s</string>
+    <string name="update_none">No updates available</string>
+    <string name="update_err">Update check failed</string>
+    <string name="update_allow_unknown">Allow installing apps from this source</string>
 </resources>

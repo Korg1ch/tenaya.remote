@@ -25,6 +25,8 @@ public final class DynamicTheme {
     public final int accent;
     public final int accentSoft;
     public final int onAccent;
+    public final int accent2;
+    public final int onAccent2;
     public final int accentContainerDark;
     public final int text;
     public final int muted;
@@ -71,6 +73,8 @@ public final class DynamicTheme {
                 accent = a600;
                 accentSoft = a600;
                 onAccent = 0xFFFFFFFF;
+                accent2 = safeColor(ctx, android.R.color.system_accent3_600, 0xFF3E6373);
+                onAccent2 = 0xFFFFFFFF;
                 accentContainerDark = a700;
 
                 text = safeColor(ctx, android.R.color.system_neutral1_900, 0xFF1A1C1E);
@@ -98,6 +102,8 @@ public final class DynamicTheme {
                 accent = a200;
                 accentSoft = a100;
                 onAccent = a900;
+                accent2 = safeColor(ctx, android.R.color.system_accent3_200, 0xFFA6CCE0);
+                onAccent2 = safeColor(ctx, android.R.color.system_accent3_900, 0xFF0A2A38);
                 accentContainerDark = blend(a800, a700, 0.25f);
 
                 text = safeColor(ctx, android.R.color.system_neutral1_100, 0xFFE3E3E3);
@@ -116,6 +122,8 @@ public final class DynamicTheme {
                 accent = 0xFF1B6D38;
                 accentSoft = 0xFF1B6D38;
                 onAccent = 0xFFFFFFFF;
+                accent2 = 0xFF3E6373;
+                onAccent2 = 0xFFFFFFFF;
                 accentContainerDark = 0xFF14522A;
                 text = 0xFF191C1A;
                 muted = 0xFF5C6560;
@@ -131,6 +139,8 @@ public final class DynamicTheme {
                 accent = 0xFF6DD58C;
                 accentSoft = 0xFFB8F3C8;
                 onAccent = 0xFF0A2E14;
+                accent2 = 0xFFA6CCE0;
+                onAccent2 = 0xFF0A2A38;
                 accentContainerDark = 0xFF174D27;
                 text = 0xFFE3E3E3;
                 muted = 0xFF8E918F;

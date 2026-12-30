@@ -34,7 +34,9 @@ public final class RemoteCommandActivity extends Activity {
         int keyCode = intent.getIntExtra(RemoteCommandReceiver.EXTRA_KEYCODE, -1);
 
         Uri data = intent.getData();
+        boolean fromDeepLink = false;
         if (data != null && "tenaya".equalsIgnoreCase(data.getScheme())) {
+            fromDeepLink = true;
             String qCmd = data.getQueryParameter("cmd");
             if (qCmd != null && !qCmd.isEmpty()) cmd = qCmd;
             else if (data.getHost() != null && !data.getHost().equalsIgnoreCase("cmd")) {
@@ -54,8 +56,28 @@ public final class RemoteCommandActivity extends Activity {
             }
         }
 
-        if (cmd != null && !cmd.trim().isEmpty()) {
-            RemoteActionDispatcher.get(this).executeCommand(device, cmd, payload, keyCode);
+        if (cmd == null) return;
+        String cleanCmd = cmd.trim().toLowerCase(java.util.Locale.US);
+        if (cleanCmd.isEmpty()) return;
+
+        // Sanitize untrusted payloads (especially from BROWSABLE tenaya:// links)
+        if (payload != null && payload.length() > 2048) {
+            payload = payload.substring(0, 2048);
         }
+        if (cleanCmd.equals("link") || cleanCmd.equals("open") || cleanCmd.equals("url")) {
+            if (payload == null) return;
+            String lowUrl = payload.trim().toLowerCase(java.util.Locale.US);
+            if (!(lowUrl.startsWith("http://") || lowUrl.startsWith("https://"))) {
+                return; // Reject file://, javascript:, intent:, content:// schemes
+            }
+        }
+        if (cleanCmd.equals("key") && (keyCode < 1 || keyCode > 320)) {
+            return;
+        }
+        if (fromDeepLink && cleanCmd.equals("key")) {
+            return; // Raw arbitrary keycodes blocked over public BROWSABLE deep-links
+        }
+
+        RemoteActionDispatcher.get(this).executeCommand(device, cleanCmd, payload, keyCode);
     }
 }

@@ -32,8 +32,7 @@ public final class TouchpadView extends View {
     private static final float[] TAIL_VEL_MULT = {0f, 0.42f, 0.56f, 0.72f, 0.88f};
     private static final double[] TAIL_DECAY = {0.0001, 0.0005, 0.0018, 0.007, 0.025};
 
-    private static final long LONG_PRESS_HINT_MS = 135L;
-    private static final long LONG_PRESS_MS = 280L;
+    private static final long LONG_PRESS_MS = 150L;
     private static final long DPAD_REPEAT_INITIAL_MS = 240L;
     private static final int[] DIAG_KEYS = {11, 13, 15, 17};
     private static final float[] DIAG_SX = {1f, 1f, -1f, -1f};
@@ -52,7 +51,6 @@ public final class TouchpadView extends View {
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint pulseRingPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hintIconStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint hintIconFill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -83,20 +81,13 @@ public final class TouchpadView extends View {
     private float touchX, touchY;
     private boolean touching = false;
     private boolean dragged = false;
-    private boolean twoFingerGesture = false;
-    private boolean twoFingerDragged = false;
-    private boolean twoFingerConsumed = false;
     private boolean longPressActive = false;
 
     private float dotOffsetX = 0f;
     private float dotOffsetY = 0f;
     private float touchGlowFrac = 0f;
-    private float okPulseFrac = 1f;
-    private float okPulseX = 0f;
-    private float okPulseY = 0f;
     private ValueAnimator springAnim;
     private ValueAnimator glowAnim;
-    private ValueAnimator pulseAnim;
 
     private VelocityTracker velocityTracker;
     private float flingVx, flingVy;
@@ -112,24 +103,13 @@ public final class TouchpadView extends View {
     private boolean stickDiagPhase = false;
     private ValueAnimator stickSpringAnim;
 
-    private final Runnable longPressHintTask = new Runnable() {
-        @Override
-        public void run() {
-            if (!touching || dragged || twoFingerGesture || longPressActive) return;
-            if (dpadMode && pressedDpadKey != KeyEvent.KEYCODE_DPAD_CENTER) return;
-            haptic.longPressHint();
-        }
-    };
-
     private final Runnable longPressTask = new Runnable() {
         @Override
         public void run() {
-            if (!touching || dragged || twoFingerGesture) return;
-            if (dpadMode && pressedDpadKey != KeyEvent.KEYCODE_DPAD_CENTER) return;
+            if (!touching || dragged || dpadMode) return;
             longPressActive = true;
             haptic.forceDeepPress();
             emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_START_LONG);
-            triggerPulse(dpadMode ? getWidth() * 0.5f : touchX, dpadMode ? getHeight() * 0.5f : touchY);
             invalidate();
         }
     };
@@ -213,10 +193,6 @@ public final class TouchpadView extends View {
 
         glowPaint.setColor(theme.accent);
         glowPaint.setStyle(Paint.Style.FILL);
-
-        pulseRingPaint.setColor(theme.accent);
-        pulseRingPaint.setStyle(Paint.Style.STROKE);
-        pulseRingPaint.setStrokeWidth(dp(2.4f));
 
         hintPaint.setColor(theme.muted);
         hintPaint.setTextAlign(Paint.Align.LEFT);
@@ -340,13 +316,11 @@ public final class TouchpadView extends View {
 
     private void cancelActiveInteractions() {
         removeCallbacks(flingTask);
-        removeCallbacks(longPressHintTask);
         removeCallbacks(longPressTask);
         removeCallbacks(dpadRepeatTask);
         if (springAnim != null) { springAnim.cancel(); springAnim = null; }
         if (stickSpringAnim != null) { stickSpringAnim.cancel(); stickSpringAnim = null; }
         if (glowAnim != null) { glowAnim.cancel(); glowAnim = null; }
-        if (pulseAnim != null) { pulseAnim.cancel(); pulseAnim = null; }
         if (velocityTracker != null) {
             velocityTracker.recycle();
             velocityTracker = null;
@@ -357,7 +331,6 @@ public final class TouchpadView extends View {
         }
         touching = false;
         touchGlowFrac = 0f;
-        okPulseFrac = 1f;
         pressedDpadKey = 0;
         activePointerId = MotionEvent.INVALID_POINTER_ID;
         dotOffsetX = 0f;
@@ -380,21 +353,6 @@ public final class TouchpadView extends View {
         glowAnim.start();
     }
 
-    private void triggerPulse(float x, float y) {
-        okPulseX = x;
-        okPulseY = y;
-        if (pulseAnim != null) pulseAnim.cancel();
-        okPulseFrac = 0f;
-        pulseAnim = ValueAnimator.ofFloat(0f, 1f);
-        pulseAnim.setDuration(290L);
-        pulseAnim.setInterpolator(UiDrawables.EMPHASIZED_DECEL);
-        pulseAnim.addUpdateListener(a -> {
-            okPulseFrac = (Float) a.getAnimatedValue();
-            invalidate();
-        });
-        pulseAnim.start();
-    }
-
     @Override
     public boolean onTouchEvent(MotionEvent ev) {
         return dpadMode ? handleDpadTouch(ev) : handleTouchpad(ev);
@@ -408,7 +366,6 @@ public final class TouchpadView extends View {
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 removeCallbacks(flingTask);
                 stopFling();
-                removeCallbacks(longPressHintTask);
                 removeCallbacks(longPressTask);
                 if (springAnim != null) {
                     springAnim.cancel();
@@ -431,36 +388,16 @@ public final class TouchpadView extends View {
                 accumY = 0f;
                 touching = true;
                 dragged = false;
-                twoFingerGesture = false;
-                twoFingerDragged = false;
-                twoFingerConsumed = false;
                 longPressActive = false;
 
                 haptic.touchContact();
                 animateTouchGlow(true);
-                postDelayed(longPressHintTask, LONG_PRESS_HINT_MS);
                 postDelayed(longPressTask, LONG_PRESS_MS);
                 invalidate();
                 return true;
             }
 
             case MotionEvent.ACTION_POINTER_DOWN: {
-                if (ev.getPointerCount() >= 2) {
-                    twoFingerGesture = true;
-                    removeCallbacks(longPressHintTask);
-                    removeCallbacks(longPressTask);
-                    if (longPressActive) {
-                        longPressActive = false;
-                        emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_END_LONG);
-                    }
-                    int idx = ev.findPointerIndex(activePointerId);
-                    if (idx >= 0) {
-                        lastX = ev.getX(idx);
-                        lastY = ev.getY(idx);
-                    }
-                    accumX = 0f;
-                    accumY = 0f;
-                }
                 return true;
             }
 
@@ -488,16 +425,11 @@ public final class TouchpadView extends View {
                 float slop = dp(11f);
                 if (!dragged && Math.hypot(x - downX, y - downY) > slop) {
                     dragged = true;
-                    removeCallbacks(longPressHintTask);
                     removeCallbacks(longPressTask);
                 }
-                if (twoFingerGesture && !twoFingerDragged && Math.hypot(dx, dy) > dp(4f)) {
-                    twoFingerDragged = true;
-                }
 
-                float mult = (ev.getPointerCount() >= 2) ? 1.75f : 1.0f;
-                accumX += dx * mult;
-                accumY += dy * mult;
+                accumX += dx;
+                accumY += dy;
 
                 // Smooth 360-degree radial thumbstick dot pull (circular clamp)
                 float maxPull = dp(36f);
@@ -519,7 +451,6 @@ public final class TouchpadView extends View {
                     int key = accumX > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
                     accumX -= Math.signum(accumX) * step;
                     dragged = true;
-                    twoFingerDragged = twoFingerGesture || twoFingerDragged;
                     haptic.navSwipe(false, hapticPower);
                     ticked = true;
                     emitKey(key, AtvRemoteClient.DIR_SHORT);
@@ -528,7 +459,6 @@ public final class TouchpadView extends View {
                     int key = accumY > 0 ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP;
                     accumY -= Math.signum(accumY) * step;
                     dragged = true;
-                    twoFingerDragged = twoFingerGesture || twoFingerDragged;
                     if (!ticked) {
                         haptic.navSwipe(true, hapticPower);
                         ticked = true;
@@ -543,13 +473,6 @@ public final class TouchpadView extends View {
             case MotionEvent.ACTION_POINTER_UP: {
                 int upIdx = ev.getActionIndex();
                 int upId = ev.getPointerId(upIdx);
-
-                if (twoFingerGesture && !twoFingerDragged && !twoFingerConsumed && ev.getPointerCount() == 2) {
-                    twoFingerConsumed = true;
-                    haptic.backStep();
-                    triggerPulse(getWidth() * 0.5f, getHeight() * 0.5f);
-                    emitKey(KeyEvent.KEYCODE_BACK, AtvRemoteClient.DIR_SHORT);
-                }
 
                 if (upId == activePointerId) {
                     int newIdx = (upIdx == 0) ? 1 : 0;
@@ -571,7 +494,6 @@ public final class TouchpadView extends View {
 
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
-                removeCallbacks(longPressHintTask);
                 removeCallbacks(longPressTask);
                 boolean isUp = (action == MotionEvent.ACTION_UP);
 
@@ -580,11 +502,10 @@ public final class TouchpadView extends View {
                     longPressActive = false;
                     haptic.buttonRelease();
                     emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_END_LONG);
-                } else if (isUp && !dragged && !twoFingerGesture && !twoFingerConsumed) {
+                } else if (isUp && !dragged) {
                     haptic.okForceClick();
-                    triggerPulse(touchX, touchY);
                     emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_SHORT);
-                } else if (isUp && dragged && !twoFingerGesture && velocityTracker != null && TAIL_TICKS[scrollTail] > 0) {
+                } else if (isUp && dragged && velocityTracker != null && TAIL_TICKS[scrollTail] > 0) {
                     velocityTracker.computeCurrentVelocity(1000, dp(1800f));
                     float vx = velocityTracker.getXVelocity(activePointerId);
                     float vy = velocityTracker.getYVelocity(activePointerId);
@@ -631,7 +552,6 @@ public final class TouchpadView extends View {
         switch (action) {
             case MotionEvent.ACTION_DOWN: {
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                removeCallbacks(longPressHintTask);
                 removeCallbacks(longPressTask);
                 removeCallbacks(dpadRepeatTask);
                 if (stickSpringAnim != null) {
@@ -651,15 +571,12 @@ public final class TouchpadView extends View {
             }
 
             case MotionEvent.ACTION_MOVE: {
-                if (longPressActive) return true;
                 int idx = ev.findPointerIndex(activePointerId);
                 if (idx < 0) return true;
                 float mx = ev.getX(idx);
                 float my = ev.getY(idx);
                 if (!dragged && Math.hypot(mx - downX, my - downY) > dp(12f)) {
                     dragged = true;
-                    removeCallbacks(longPressHintTask);
-                    removeCallbacks(longPressTask);
                 }
                 updateStickFromTouch(mx, my, false);
                 invalidate();
@@ -668,19 +585,13 @@ public final class TouchpadView extends View {
 
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
-                removeCallbacks(longPressHintTask);
                 removeCallbacks(longPressTask);
                 removeCallbacks(dpadRepeatTask);
-                boolean isUp = (action == MotionEvent.ACTION_UP);
 
                 if (longPressActive) {
                     longPressActive = false;
                     haptic.buttonRelease();
                     emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_END_LONG);
-                } else if (isUp && !dragged && pressedDpadKey == KeyEvent.KEYCODE_DPAD_CENTER) {
-                    haptic.okForceClick();
-                    triggerPulse(getWidth() * 0.5f, getHeight() * 0.5f);
-                    emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_SHORT);
                 }
                 touching = false;
                 activePointerId = MotionEvent.INVALID_POINTER_ID;
@@ -718,11 +629,16 @@ public final class TouchpadView extends View {
             stickMag = 0f;
             if (isDown) {
                 pressedDpadKey = KeyEvent.KEYCODE_DPAD_CENTER;
-                haptic.touchContact();
-                postDelayed(longPressHintTask, LONG_PRESS_HINT_MS);
-                postDelayed(longPressTask, LONG_PRESS_MS);
+                longPressActive = true;
+                haptic.okForceClick();
+                emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_START_LONG);
             }
             return;
+        }
+
+        if (longPressActive) {
+            longPressActive = false;
+            emitKey(KeyEvent.KEYCODE_DPAD_CENTER, AtvRemoteClient.DIR_END_LONG);
         }
 
         if (dist > 0.001f) {
@@ -738,7 +654,6 @@ public final class TouchpadView extends View {
             return;
         }
 
-        removeCallbacks(longPressHintTask);
         removeCallbacks(longPressTask);
         stickMag = clamp((dist - okR * 0.72f) / Math.max(1f, outerR - okR * 0.72f), 0f, 1f);
 
@@ -877,13 +792,6 @@ public final class TouchpadView extends View {
             c.drawCircle(touchX, touchY, glowR, glowPaint);
         }
 
-        // Expanding M3 Expressive tap/long-press pulse ring
-        if (okPulseFrac < 0.99f) {
-            float ringR = dotRadiusBase + dp(34f * okPulseFrac);
-            pulseRingPaint.setAlpha((int) (175 * (1f - okPulseFrac)));
-            c.drawCircle(okPulseX, okPulseY, ringR, pulseRingPaint);
-        }
-
         // Solid center dot with smooth color & tactile scale morph
         int dotCol = (touchGlowFrac > 0.01f)
                 ? (Integer) UiDrawables.ARGB_EVAL.evaluate(touchGlowFrac, theme.indicator, theme.accent)
@@ -950,12 +858,6 @@ public final class TouchpadView extends View {
                     active ? dp(5.5f) : dp(3.5f), dotPaint);
         }
         dotPaint.setAlpha(255);
-
-        if (okPulseFrac < 0.99f) {
-            float ringR = okR + dp(26f * okPulseFrac);
-            pulseRingPaint.setAlpha((int) (175 * (1f - okPulseFrac)));
-            c.drawCircle(cx, cy, ringR, pulseRingPaint);
-        }
 
         // Movable analog thumbstick center knob
         float knobX = cx + stickOffsetX;
