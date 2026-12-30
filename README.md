@@ -85,7 +85,7 @@ For the full engineering breakdown (what, why, and how every subsystem was built
 
 | Control / Gesture | TV Action |
 |---|---|
-| Touchpad tap / long-press | `OK` / hold `OK` (context menu, 150ms threshold) |
+| Touchpad tap / long-press | `OK` / hold `OK` (context menu, 220ms threshold) |
 | Touchpad swipe / flick | 360° D-pad navigation with inertia tail |
 | D-pad center press / hold | Direct `OK` down/up (native TV hold timing) |
 | Menu / Back / Home | `KEYCODE_MENU` / `KEYCODE_BACK` / `KEYCODE_HOME` |

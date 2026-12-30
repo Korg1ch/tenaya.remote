@@ -32,7 +32,7 @@ public final class TouchpadView extends View {
     private static final float[] TAIL_VEL_MULT = {0f, 0.42f, 0.56f, 0.72f, 0.88f};
     private static final double[] TAIL_DECAY = {0.0001, 0.0005, 0.0018, 0.007, 0.025};
 
-    private static final long LONG_PRESS_MS = 150L;
+    private static final long LONG_PRESS_MS = 220L;
     private static final long DPAD_REPEAT_INITIAL_MS = 240L;
     private static final int[] DIAG_KEYS = {11, 13, 15, 17};
     private static final float[] DIAG_SX = {1f, 1f, -1f, -1f};
